@@ -159,7 +159,6 @@ function questionPayload(
       { key: 'C', text: 'Third', isCorrect: false },
       { key: 'D', text: 'Fourth', isCorrect: false },
     ],
-    marks: 1,
     ...overrides,
   };
 }
@@ -616,10 +615,10 @@ describe('Question bank (e2e)', () => {
       const updated = await patchQuestion(
         teacherToken,
         fixture['id'] as string,
-        { marks: 2 },
+        { text: 'Teacher edited question' },
       ).expect(200);
 
-      expect(updated.body.marks).toBe(2);
+      expect(updated.body.text).toBe('Teacher edited question');
     });
   });
 
@@ -627,7 +626,6 @@ describe('Question bank (e2e)', () => {
     it('returns lineage, answer metadata and a live summary', async () => {
       const mcq = await createFixture(adminToken, {
         text: 'Which number is even?',
-        marks: 2,
       });
 
       const subjective = await createFixture(adminToken, {
@@ -637,7 +635,6 @@ describe('Question bank (e2e)', () => {
         questionTypeId: shortAnswerType._id.toString(),
         options: [],
         answer: 'Plants convert light into chemical energy.',
-        marks: 5,
       });
 
       const draft = await createFixture(adminToken, {
@@ -665,7 +662,6 @@ describe('Question bank (e2e)', () => {
 
       expect(mcqItem).toMatchObject({
         text: 'Which number is even?',
-        marks: 2,
         status: 'active',
         chapterId: chapterOne._id.toString(),
         chapterName: 'Number System',
@@ -718,6 +714,8 @@ describe('Question bank (e2e)', () => {
         deletedAt: null,
       });
       expect(typeof detail.body.createdBy).toBe('string');
+      expect(detail.body.createdByName).toBe('Asha Deshmukh');
+      expect(detail.body.updatedByName).toBe('Asha Deshmukh');
     });
 
     it('filters by hierarchy, masters, status and search', async () => {
@@ -816,22 +814,20 @@ describe('Question bank (e2e)', () => {
     });
 
     it('sorts, paginates and validates queries', async () => {
-      const low = await createFixture(adminToken, {
-        text: 'Low marks',
-        marks: 1,
+      const alpha = await createFixture(adminToken, {
+        text: 'Alpha question',
       });
-      const high = await createFixture(adminToken, {
-        text: 'High marks',
-        marks: 10,
+      const zeta = await createFixture(adminToken, {
+        text: 'Zeta question',
       });
 
       const sorted = await listQuestions(adminToken, {
-        sort: 'marks',
+        sort: 'text',
         dir: 'desc',
       }).expect(200);
 
-      expect(sorted.body.items[0].id).toBe(high['id']);
-      expect(sorted.body.items[1].id).toBe(low['id']);
+      expect(sorted.body.items[0].id).toBe(zeta['id']);
+      expect(sorted.body.items[1].id).toBe(alpha['id']);
 
       for (let index = 0; index < 9; index += 1) {
         await questionModel.create({
@@ -847,7 +843,6 @@ describe('Question bank (e2e)', () => {
           explanation: '',
           source: '',
           tags: [],
-          marks: 1,
           status: 'active',
           deletedAt: null,
         });
@@ -900,7 +895,6 @@ describe('Question bank (e2e)', () => {
             { key: ' a ', text: ' 3 ', isCorrect: false },
             { key: 'b', text: ' 4 ', isCorrect: true },
           ],
-          marks: 0.5,
         }),
       ).expect(201);
 
@@ -908,7 +902,6 @@ describe('Question bank (e2e)', () => {
         text: 'What is 2 + 2?',
         source: 'Unit test',
         tags: ['Addition', 'Numbers'],
-        marks: 0.5,
         status: 'active',
         hasAnswer: true,
         optionCount: 2,
@@ -920,7 +913,9 @@ describe('Question bank (e2e)', () => {
         topicName: 'Whole Numbers',
       });
       expect(typeof response.body.createdBy).toBe('string');
+      expect(response.body.createdByName).toBe('Asha Deshmukh');
       expect(typeof response.body.updatedBy).toBe('string');
+      expect(response.body.updatedByName).toBe('Asha Deshmukh');
     });
 
     it('allows inactive drafts without an answer key', async () => {
@@ -1039,15 +1034,6 @@ describe('Question bank (e2e)', () => {
         adminToken,
         questionPayload({ topicId: 'not-an-id' }),
       ).expect(400);
-      await createQuestion(adminToken, questionPayload({ marks: 0 })).expect(
-        400,
-      );
-      await createQuestion(adminToken, questionPayload({ marks: 101 })).expect(
-        400,
-      );
-      await createQuestion(adminToken, questionPayload({ marks: 1.25 })).expect(
-        400,
-      );
       await createQuestion(adminToken, questionPayload({ text: '   ' })).expect(
         400,
       );
@@ -1067,12 +1053,11 @@ describe('Question bank (e2e)', () => {
   });
 
   describe('update', () => {
-    it('edits content, options, tags, marks, status and topic', async () => {
+    it('edits content, options, tags, status and topic', async () => {
       const fixture = await createFixture(adminToken);
 
       const updated = await patchQuestion(adminToken, fixture['id'] as string, {
         text: '  Updated question  ',
-        marks: 3.5,
         source: 'Updated source',
         tags: ['Updated', 'updated', 'Maths'],
         options: [
@@ -1086,7 +1071,6 @@ describe('Question bank (e2e)', () => {
       expect(updated.body).toMatchObject({
         id: fixture['id'],
         text: 'Updated question',
-        marks: 3.5,
         source: 'Updated source',
         tags: ['Updated', 'Maths'],
         topicId: topicThree._id.toString(),
@@ -1152,7 +1136,6 @@ describe('Question bank (e2e)', () => {
         text: 'Legacy question',
         options: [],
         answer: 'Legacy answer',
-        marks: 1,
         status: 'inactive',
       });
 
@@ -1165,7 +1148,6 @@ describe('Question bank (e2e)', () => {
         bloomLevelId: inactiveBloom._id.toString(),
         options: [],
         answer: 'Legacy answer',
-        marks: 1,
         status: 'inactive',
       }).expect(200);
 
@@ -1262,8 +1244,6 @@ describe('Question bank (e2e)', () => {
       await patchQuestion(adminToken, id, {
         chapterId: 'not-an-id',
       }).expect(400);
-      await patchQuestion(adminToken, id, { marks: 0 }).expect(400);
-      await patchQuestion(adminToken, id, { marks: 1.25 }).expect(400);
       await patchQuestion(adminToken, id, {
         status: 'archived',
       }).expect(400);
@@ -1350,7 +1330,6 @@ describe('Question bank (e2e)', () => {
         bloomLevelId: null,
         options: [],
         answer: 'Riverton answer',
-        marks: 1,
       }).expect(201);
 
       const greenwoodFixture = await createFixture(adminToken);
@@ -1382,7 +1361,6 @@ describe('Question bank (e2e)', () => {
         difficultyLevelId: rivertonDifficulty._id.toString(),
         options: [],
         answer: 'Answer',
-        marks: 1,
       }).expect(404);
 
       expect(crossChapter.body.message).toContain(

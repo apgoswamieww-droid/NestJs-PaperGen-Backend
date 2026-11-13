@@ -19,6 +19,7 @@ import { Question, QuestionSchema } from '../../schemas/question.schema.js';
 import { Standard, StandardSchema } from '../../schemas/standard.schema.js';
 import { Subject, SubjectSchema } from '../../schemas/subject.schema.js';
 import { Topic, TopicSchema } from '../../schemas/topic.schema.js';
+import { User, UserSchema } from '../../schemas/user.schema.js';
 import { QuestionsController } from './questions.controller.js';
 import { QuestionsService } from './questions.service.js';
 
@@ -35,6 +36,7 @@ import { QuestionsService } from './questions.service.js';
       { name: QuestionType.name, schema: QuestionTypeSchema },
       { name: DifficultyLevel.name, schema: DifficultyLevelSchema },
       { name: BloomLevel.name, schema: BloomLevelSchema },
+      { name: User.name, schema: UserSchema },
     ]),
   ],
   controllers: [QuestionsController],

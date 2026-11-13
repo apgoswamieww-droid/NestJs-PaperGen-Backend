@@ -17,7 +17,6 @@ import {
 export const QUESTION_PAGE_SIZES = [10, 25, 50] as const;
 export const QUESTION_SORT_FIELDS = [
   'text',
-  'marks',
   'createdAt',
   'updatedAt',
 ] as const;

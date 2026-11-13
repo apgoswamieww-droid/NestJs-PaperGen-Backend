@@ -21,6 +21,7 @@ import {
 import { Standard } from '../../schemas/standard.schema.js';
 import { Subject } from '../../schemas/subject.schema.js';
 import { Topic } from '../../schemas/topic.schema.js';
+import { User } from '../../schemas/user.schema.js';
 import type { CreateQuestionDto } from './dto/create-question.dto.js';
 import type { ListQuestionsQueryDto } from './dto/list-questions-query.dto.js';
 import type { UpdateQuestionDto } from './dto/update-question.dto.js';
@@ -100,6 +101,8 @@ export class QuestionsService {
     private readonly difficultyLevelModel: Model<DifficultyLevel>,
     @InjectModel(BloomLevel.name)
     private readonly bloomLevelModel: Model<BloomLevel>,
+    @InjectModel(User.name)
+    private readonly userModel: Model<User>,
   ) {}
 
   async list(
@@ -208,7 +211,6 @@ export class QuestionsService {
       explanation: dto.explanation?.trim() ?? '',
       source: dto.source?.trim() ?? '',
       tags: normalizeQuestionTags(dto.tags ?? []),
-      marks: dto.marks,
       status,
       createdBy: actorId,
       updatedBy: actorId,
@@ -329,10 +331,6 @@ export class QuestionsService {
 
     if (dto.tags !== undefined) {
       updates['tags'] = normalizeQuestionTags(dto.tags);
-    }
-
-    if (dto.marks !== undefined) {
-      updates['marks'] = dto.marks;
     }
 
     const status = dto.status ?? question.status;
@@ -846,10 +844,20 @@ export class QuestionsService {
     tenantId: Types.ObjectId,
     question: QuestionDocument,
   ): Promise<QuestionRecord> {
-    const maps = await this.loadDisplayMaps(tenantId, [question]);
+    const [maps, userNames] = await Promise.all([
+      this.loadDisplayMaps(tenantId, [question]),
+      this.userNames(
+        tenantId,
+        [question.createdBy, question.updatedBy].filter(
+          (id): id is Types.ObjectId => id !== null,
+        ),
+      ),
+    ]);
     const item = this.toListItem(question, maps);
     const createdAt = question.get('createdAt') as Date | undefined;
     const updatedAt = question.get('updatedAt') as Date | undefined;
+    const createdById = question.createdBy?.toString() ?? null;
+    const updatedById = question.updatedBy?.toString() ?? null;
 
     return {
       ...item,
@@ -858,12 +866,30 @@ export class QuestionsService {
       explanation: question.explanation,
       source: question.source,
       tags: [...question.tags],
-      createdBy: question.createdBy?.toString() ?? null,
-      updatedBy: question.updatedBy?.toString() ?? null,
+      createdBy: createdById,
+      createdByName: createdById ? (userNames.get(createdById) ?? null) : null,
+      updatedBy: updatedById,
+      updatedByName: updatedById ? (userNames.get(updatedById) ?? null) : null,
       deletedAt: question.deletedAt ? question.deletedAt.toISOString() : null,
       createdAt: (createdAt ?? new Date()).toISOString(),
       updatedAt: (updatedAt ?? createdAt ?? new Date()).toISOString(),
     };
+  }
+
+  private async userNames(
+    tenantId: Types.ObjectId,
+    userIds: Types.ObjectId[],
+  ): Promise<Map<string, string>> {
+    if (userIds.length === 0) {
+      return new Map();
+    }
+
+    const users = await this.userModel
+      .find({ _id: { $in: uniqueIds(userIds) }, tenantId })
+      .select('name')
+      .exec();
+
+    return new Map(users.map((user) => [user._id.toString(), user.name]));
   }
 
   private async loadDisplayMaps(
@@ -942,7 +968,6 @@ export class QuestionsService {
     return {
       id: question._id.toString(),
       text: question.text,
-      marks: question.marks,
       status: question.status,
       chapterId: question.chapterId.toString(),
       chapterName: chapter?.name ?? 'Unknown',

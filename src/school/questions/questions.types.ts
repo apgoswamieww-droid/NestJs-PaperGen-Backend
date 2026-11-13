@@ -9,7 +9,6 @@ export interface QuestionOptionRecord {
 export interface QuestionListItem {
   id: string;
   text: string;
-  marks: number;
   status: QuestionStatus;
   chapterId: string;
   chapterName: string;
@@ -41,7 +40,9 @@ export interface QuestionRecord extends QuestionListItem {
   source: string;
   tags: string[];
   createdBy: string | null;
+  createdByName: string | null;
   updatedBy: string | null;
+  updatedByName: string | null;
 }
 
 export interface QuestionsSummary {

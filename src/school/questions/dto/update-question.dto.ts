@@ -4,11 +4,8 @@ import {
   IsArray,
   IsIn,
   IsMongoId,
-  IsNumber,
   IsString,
-  Max,
   MaxLength,
-  Min,
   MinLength,
   ValidateIf,
   ValidateNested,
@@ -101,12 +98,6 @@ export class UpdateQuestionDto {
   @IsString({ each: true })
   @MaxLength(30, { each: true })
   tags?: string[];
-
-  @ValidateIf((dto: UpdateQuestionDto) => dto.marks !== undefined)
-  @IsNumber({ maxDecimalPlaces: 1 })
-  @Min(0.5)
-  @Max(100)
-  marks?: number;
 
   @Transform(trimmed)
   @ValidateIf((dto: UpdateQuestionDto) => dto.status !== undefined)

@@ -81,9 +81,6 @@ export class Question {
   @Prop({ type: [String], default: [] })
   tags: string[];
 
-  @Prop({ required: true, min: 0.5, max: 100 })
-  marks: number;
-
   @Prop({
     type: String,
     required: true,

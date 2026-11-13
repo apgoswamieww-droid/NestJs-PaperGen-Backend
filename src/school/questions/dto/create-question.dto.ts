@@ -5,12 +5,9 @@ import {
   IsBoolean,
   IsIn,
   IsMongoId,
-  IsNumber,
   IsOptional,
   IsString,
-  Max,
   MaxLength,
-  Min,
   MinLength,
   ValidateIf,
   ValidateNested,
@@ -115,11 +112,6 @@ export class CreateQuestionDto {
   @IsString({ each: true })
   @MaxLength(30, { each: true })
   tags?: string[];
-
-  @IsNumber({ maxDecimalPlaces: 1 })
-  @Min(0.5)
-  @Max(100)
-  marks: number;
 
   @Transform(trimmed)
   @IsOptional()
