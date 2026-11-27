@@ -16,11 +16,25 @@ import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../auth/decorators/permissions.decorator.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard.js';
+import {
+  BulkTranslateQuestionsDto,
+  CreateBilingualQuestionDto,
+  GenerateTranslationDto,
+  MapTargetQueryDto,
+  TranslateQuestionDraftDto,
+} from './dto/bilingual-question.dto.js';
 import { CreateQuestionDto } from './dto/create-question.dto.js';
 import { ListQuestionsQueryDto } from './dto/list-questions-query.dto.js';
 import { UpdateQuestionDto } from './dto/update-question.dto.js';
 import { QuestionsService } from './questions.service.js';
-import type { QuestionRecord, QuestionsPage } from './questions.types.js';
+import type {
+  BilingualQuestionResult,
+  BulkTranslateQuestionsResult,
+  CrossMediumTargetMapping,
+  QuestionRecord,
+  QuestionsPage,
+  TranslateQuestionDraftResult,
+} from './questions.types.js';
 
 @Controller('questions')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -36,6 +50,15 @@ export class QuestionsController {
     return this.questionsService.list(auth, query);
   }
 
+  @Get('map-target')
+  @RequirePermissions('questions.view')
+  mapTarget(
+    @CurrentUser() auth: AuthIdentity,
+    @Query() query: MapTargetQueryDto,
+  ): Promise<CrossMediumTargetMapping> {
+    return this.questionsService.mapTarget(auth, query);
+  }
+
   @Get(':id')
   @RequirePermissions('questions.view')
   get(
@@ -45,6 +68,35 @@ export class QuestionsController {
     return this.questionsService.get(auth, id);
   }
 
+  @Post('translate-draft')
+  @RequirePermissions('questions.manage')
+  @HttpCode(HttpStatus.OK)
+  translateDraft(
+    @CurrentUser() auth: AuthIdentity,
+    @Body() dto: TranslateQuestionDraftDto,
+  ): Promise<TranslateQuestionDraftResult> {
+    return this.questionsService.translateDraft(auth, dto);
+  }
+
+  @Post('bilingual')
+  @RequirePermissions('questions.manage')
+  createBilingual(
+    @CurrentUser() auth: AuthIdentity,
+    @Body() dto: CreateBilingualQuestionDto,
+  ): Promise<BilingualQuestionResult> {
+    return this.questionsService.createBilingual(auth, dto);
+  }
+
+  @Post('bulk-translate')
+  @RequirePermissions('questions.manage')
+  @HttpCode(HttpStatus.OK)
+  bulkTranslate(
+    @CurrentUser() auth: AuthIdentity,
+    @Body() dto: BulkTranslateQuestionsDto,
+  ): Promise<BulkTranslateQuestionsResult> {
+    return this.questionsService.bulkTranslate(auth, dto);
+  }
+
   @Post()
   @RequirePermissions('questions.manage')
   create(
@@ -52,6 +104,16 @@ export class QuestionsController {
     @Body() dto: CreateQuestionDto,
   ): Promise<QuestionRecord> {
     return this.questionsService.create(auth, dto);
+  }
+
+  @Post(':id/generate-translation')
+  @RequirePermissions('questions.manage')
+  generateTranslation(
+    @CurrentUser() auth: AuthIdentity,
+    @Param('id') id: string,
+    @Body() dto: GenerateTranslationDto,
+  ): Promise<QuestionRecord> {
+    return this.questionsService.generateTranslation(auth, id, dto);
   }
 
   @Patch(':id')

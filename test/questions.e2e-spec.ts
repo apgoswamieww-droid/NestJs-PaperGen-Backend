@@ -35,6 +35,7 @@ import {
 import { Tenant } from '../src/schemas/tenant.schema.js';
 import { Topic, type TopicDocument } from '../src/schemas/topic.schema.js';
 import { User } from '../src/schemas/user.schema.js';
+import { TRANSLATION_PROVIDER } from '../src/school/questions/translation/translation.types.js';
 
 const PASSWORD = 'School@12345';
 const ADMIN_EMAIL = 'principal@greenwood.test';
@@ -56,15 +57,18 @@ let bloomLevelModel: Model<BloomLevel>;
 
 let greenwoodId: Types.ObjectId;
 let english: MediumDocument;
+let gujarati: MediumDocument;
 let standardOne: StandardDocument;
 let standardTwo: StandardDocument;
 let mathematics: SubjectDocument;
 let science: SubjectDocument;
 let chapterOne: ChapterDocument;
+let guChapterOne: ChapterDocument;
 let chapterTwo: ChapterDocument;
 let inactiveChapter: ChapterDocument;
 let deletedChapter: ChapterDocument;
 let topicOne: TopicDocument;
+let guTopicOne: TopicDocument;
 let topicTwo: TopicDocument;
 let topicThree: TopicDocument;
 let inactiveTopic: TopicDocument;
@@ -202,6 +206,40 @@ beforeAll(async () => {
       sendPasswordReset: vi.fn().mockResolvedValue(undefined),
       sendPasswordInvite: vi.fn().mockResolvedValue(undefined),
     })
+    .overrideProvider(TRANSLATION_PROVIDER)
+    .useValue({
+      id: 'free_llm_router',
+      translateQuestion: vi.fn(
+        (input: {
+          targetLanguage: 'en' | 'gu';
+          maskedText: string;
+          maskedOptions: Array<{ key: string; text: string }>;
+          maskedAnswer: string;
+          maskedExplanation: string;
+        }) =>
+          Promise.resolve({
+            text:
+              input.targetLanguage === 'gu'
+                ? `ગુજરાતી: ${input.maskedText}`
+                : `English: ${input.maskedText}`,
+            options: input.maskedOptions.map((opt) => ({
+              key: opt.key,
+              text:
+                input.targetLanguage === 'gu'
+                  ? `ગુજ ${opt.text}`
+                  : `Eng ${opt.text}`,
+            })),
+            answer:
+              input.maskedAnswer !== '' ? `ગુજ ${input.maskedAnswer}` : '',
+            explanation:
+              input.maskedExplanation !== ''
+                ? `ગુજ ${input.maskedExplanation}`
+                : '',
+            provider: 'free_llm_router',
+            model: 'auto',
+          }),
+      ),
+    })
     .compile();
 
   app = configureApp(moduleFixture.createNestApplication());
@@ -285,6 +323,15 @@ beforeAll(async () => {
     tenantId: greenwood._id,
     name: 'English',
     nameKey: 'english',
+    code: 'en',
+    status: 'active',
+    deletedAt: null,
+  });
+  gujarati = await mediumModel.create({
+    tenantId: greenwood._id,
+    name: 'Gujarati',
+    nameKey: 'gujarati',
+    code: 'gu',
     status: 'active',
     deletedAt: null,
   });
@@ -359,6 +406,38 @@ beforeAll(async () => {
     nameKey: 'number system',
     referenceType: 'ncert',
     order: 1,
+    equivalenceKey: 'std-1-sub-1-ch-1',
+    status: 'active',
+    deletedAt: null,
+  });
+  const guStandardOne = await standardModel.create({
+    tenantId: greenwood._id,
+    mediumId: gujarati._id,
+    name: 'ધોરણ ૧',
+    nameKey: 'ધોરણ ૧',
+    order: 1,
+    equivalenceKey: 'std-1',
+    status: 'active',
+    deletedAt: null,
+  });
+  const guMathematics = await subjectModel.create({
+    tenantId: greenwood._id,
+    standardId: guStandardOne._id,
+    name: 'ગણિત',
+    nameKey: 'ગણિત',
+    order: 1,
+    equivalenceKey: 'std-1-sub-1',
+    status: 'active',
+    deletedAt: null,
+  });
+  guChapterOne = await chapterModel.create({
+    tenantId: greenwood._id,
+    subjectId: guMathematics._id,
+    name: 'સંખ્યા પદ્ધતિ',
+    nameKey: 'સંખ્યા પદ્ધતિ',
+    referenceType: 'ncert',
+    order: 1,
+    equivalenceKey: 'std-1-sub-1-ch-1',
     status: 'active',
     deletedAt: null,
   });
@@ -409,6 +488,17 @@ beforeAll(async () => {
     name: 'Whole Numbers',
     nameKey: 'whole numbers',
     order: 1,
+    equivalenceKey: 'std-1-sub-1-ch-1-t-1',
+    status: 'active',
+    deletedAt: null,
+  });
+  guTopicOne = await topicModel.create({
+    tenantId: greenwood._id,
+    chapterId: guChapterOne._id,
+    name: 'પૂર્ણ સંખ્યાઓ',
+    nameKey: 'પૂર્ણ સંખ્યાઓ',
+    order: 1,
+    equivalenceKey: 'std-1-sub-1-ch-1-t-1',
     status: 'active',
     deletedAt: null,
   });
@@ -1381,6 +1471,185 @@ describe('Question bank (e2e)', () => {
         adminToken,
         rivertonFixture.body.id as string,
       ).expect(404);
+    });
+  });
+
+  describe('bilingual workflow and auto-sync', () => {
+    it('translates a draft while protecting LaTeX and auto-maps target curriculum', async () => {
+      const mapping = await request(app.getHttpServer())
+        .get('/api/questions/map-target')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .query({
+          chapterId: chapterOne._id.toString(),
+          topicId: topicOne._id.toString(),
+          targetLanguage: 'gu',
+        })
+        .expect(200);
+
+      expect(mapping.body).toMatchObject({
+        chapterId: guChapterOne._id.toString(),
+        topicId: guTopicOne._id.toString(),
+        matchedBy: 'equivalenceKey',
+      });
+
+      const draft = await request(app.getHttpServer())
+        .post('/api/questions/translate-draft')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          sourceLanguage: 'en',
+          targetLanguage: 'gu',
+          text: 'Evaluate $x^2 + 1$',
+          chapterId: chapterOne._id.toString(),
+          topicId: topicOne._id.toString(),
+          options: [
+            { key: 'A', text: '$2$', isCorrect: true },
+            { key: 'B', text: '$5$', isCorrect: false },
+          ],
+          answer: '$2$',
+          explanation: 'Substitute $x=1$',
+        })
+        .expect(200);
+
+      expect(draft.body).toMatchObject({
+        text: 'ગુજરાતી: Evaluate $x^2 + 1$',
+        answer: 'ગુજ $2$',
+        explanation: 'ગુજ Substitute $x=1$',
+        provider: 'free_llm_router',
+        model: 'auto',
+      });
+      expect(draft.body.options).toEqual([
+        { key: 'A', text: 'ગુજ $2$', isCorrect: true },
+        { key: 'B', text: 'ગુજ $5$', isCorrect: false },
+      ]);
+      expect(draft.body.targetMapping.chapterId).toBe(
+        guChapterOne._id.toString(),
+      );
+    });
+
+    it('creates opt-in bilingual pairs, generates ai_draft twins, filters, bulk-translates, and auto-syncs edits', async () => {
+      const bilingual = await request(app.getHttpServer())
+        .post('/api/questions/bilingual')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          primary: {
+            text: 'Find $\\sqrt{16}$',
+            chapterId: chapterOne._id.toString(),
+            topicId: topicOne._id.toString(),
+            questionTypeId: mcqType._id.toString(),
+            difficultyLevelId: easyDifficulty._id.toString(),
+            bloomLevelId: rememberBloom._id.toString(),
+            options: [
+              { key: 'A', text: '4', isCorrect: true },
+              { key: 'B', text: '8', isCorrect: false },
+            ],
+            status: 'active',
+          },
+          secondary: {
+            text: '$\\sqrt{16}$ શોધો',
+            chapterId: guChapterOne._id.toString(),
+            topicId: guTopicOne._id.toString(),
+            questionTypeId: mcqType._id.toString(),
+            difficultyLevelId: easyDifficulty._id.toString(),
+            bloomLevelId: rememberBloom._id.toString(),
+            options: [
+              { key: 'A', text: '૪', isCorrect: true },
+              { key: 'B', text: '૮', isCorrect: false },
+            ],
+            status: 'active',
+          },
+        })
+        .expect(201);
+
+      const enId = bilingual.body.primary.id as string;
+      const guId = bilingual.body.secondary.id as string;
+
+      expect(bilingual.body.primary.language).toBe('en');
+      expect(bilingual.body.secondary.language).toBe('gu');
+      expect(bilingual.body.primary.linkedTranslations).toHaveLength(1);
+      expect(bilingual.body.primary.linkedTranslations[0].id).toBe(guId);
+
+      // Single-language question remains completely independent until translated
+      const single = await createQuestion(adminToken, {
+        text: 'Single English Question',
+        chapterId: chapterOne._id.toString(),
+        topicId: topicOne._id.toString(),
+        questionTypeId: shortAnswerType._id.toString(),
+        difficultyLevelId: easyDifficulty._id.toString(),
+        options: [],
+        answer: 'One',
+        status: 'active',
+      }).expect(201);
+
+      const singleId = single.body.id as string;
+
+      const missingGu = await listQuestions(adminToken, {
+        translationState: 'missing_gu',
+      }).expect(200);
+
+      expect(missingGu.body.total).toBe(1);
+      expect(missingGu.body.items[0].id).toBe(singleId);
+
+      // Generate Gujarati translation from existing question (defaults to inactive / ai_draft)
+      const generated = await request(app.getHttpServer())
+        .post(`/api/questions/${singleId}/generate-translation`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ targetLanguage: 'gu' })
+        .expect(201);
+
+      expect(generated.body).toMatchObject({
+        language: 'gu',
+        status: 'inactive',
+        translationStatus: 'ai_draft',
+        chapterId: guChapterOne._id.toString(),
+        topicId: guTopicOne._id.toString(),
+      });
+
+      // Reject duplicate translation for same language
+      await request(app.getHttpServer())
+        .post(`/api/questions/${singleId}/generate-translation`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ targetLanguage: 'gu' })
+        .expect(409);
+
+      // Bulk translate: skips existing bilingual items, creates missing ones
+      const singleTwo = await createQuestion(adminToken, {
+        text: 'Second single English question',
+        chapterId: chapterOne._id.toString(),
+        questionTypeId: shortAnswerType._id.toString(),
+        difficultyLevelId: easyDifficulty._id.toString(),
+        options: [],
+        answer: 'Two',
+        status: 'active',
+      }).expect(201);
+
+      const bulk = await request(app.getHttpServer())
+        .post('/api/questions/bulk-translate')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          questionIds: [enId, singleTwo.body.id as string],
+          targetLanguage: 'gu',
+        })
+        .expect(200);
+
+      expect(bulk.body.createdCount).toBe(1);
+      expect(bulk.body.skippedCount).toBe(1);
+
+      // Auto-sync when updating options correctness & status on linked English question
+      await patchQuestion(adminToken, enId, {
+        options: [
+          { key: 'A', text: '4', isCorrect: false },
+          { key: 'B', text: '8', isCorrect: true },
+        ],
+        status: 'inactive',
+      }).expect(200);
+
+      const syncedGu = await getQuestion(adminToken, guId).expect(200);
+
+      expect(syncedGu.body.status).toBe('inactive');
+      expect(syncedGu.body.options).toEqual([
+        { key: 'A', text: '૪', isCorrect: false },
+        { key: 'B', text: '૮', isCorrect: true },
+      ]);
     });
   });
 });

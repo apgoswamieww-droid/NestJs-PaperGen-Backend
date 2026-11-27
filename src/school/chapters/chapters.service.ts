@@ -132,6 +132,7 @@ export class ChaptersService {
       nameKey,
       referenceType: dto.referenceType,
       order: dto.order,
+      equivalenceKey: dto.equivalenceKey ?? null,
       status: dto.status ?? 'active',
       deletedAt: null,
     });
@@ -173,6 +174,10 @@ export class ChaptersService {
 
     if (dto.order !== undefined) {
       updates['order'] = dto.order;
+    }
+
+    if (dto.equivalenceKey !== undefined) {
+      updates['equivalenceKey'] = dto.equivalenceKey;
     }
 
     if (dto.status !== undefined) {
@@ -460,6 +465,7 @@ export class ChaptersService {
       mediumName: mediumNames.get(mediumId) ?? 'Unknown',
       referenceType: chapter.referenceType,
       order: chapter.order,
+      equivalenceKey: chapter.equivalenceKey ?? null,
       status: chapter.status,
       createdAt: (createdAt ?? new Date()).toISOString(),
       updatedAt: (updatedAt ?? createdAt ?? new Date()).toISOString(),

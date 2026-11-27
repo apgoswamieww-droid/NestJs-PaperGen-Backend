@@ -1,4 +1,8 @@
-import type { QuestionStatus } from '../../schemas/question.schema.js';
+import type {
+  QuestionLanguage,
+  QuestionStatus,
+  TranslationStatus,
+} from '../../schemas/question.schema.js';
 
 export interface QuestionOptionRecord {
   key: string;
@@ -6,10 +10,25 @@ export interface QuestionOptionRecord {
   isCorrect: boolean;
 }
 
+export interface LinkedTranslationSummary {
+  id: string;
+  language: QuestionLanguage;
+  mediumId: string;
+  mediumName: string;
+  chapterName: string;
+  status: QuestionStatus;
+  translationStatus: TranslationStatus;
+}
+
 export interface QuestionListItem {
   id: string;
   text: string;
   status: QuestionStatus;
+  language: QuestionLanguage;
+  translationGroupId: string | null;
+  translatedFromId: string | null;
+  translationStatus: TranslationStatus;
+  linkedTranslations: LinkedTranslationSummary[];
   chapterId: string;
   chapterName: string;
   subjectId: string;
@@ -58,4 +77,43 @@ export interface QuestionsPage {
   page: number;
   pageSize: number;
   summary: QuestionsSummary;
+}
+
+export interface CrossMediumTargetMapping {
+  targetLanguage: QuestionLanguage;
+  mediumId: string | null;
+  mediumName: string | null;
+  standardId: string | null;
+  standardName: string | null;
+  subjectId: string | null;
+  subjectName: string | null;
+  chapterId: string | null;
+  chapterName: string | null;
+  topicId: string | null;
+  topicName: string | null;
+  matchedBy: 'equivalenceKey' | 'order' | 'none';
+}
+
+export interface TranslateQuestionDraftResult {
+  text: string;
+  options: QuestionOptionRecord[];
+  answer: string;
+  explanation: string;
+  provider: string;
+  model: string;
+  targetMapping: CrossMediumTargetMapping;
+}
+
+export interface BilingualQuestionResult {
+  primary: QuestionRecord;
+  secondary: QuestionRecord;
+  translationGroupId: string;
+}
+
+export interface BulkTranslateQuestionsResult {
+  createdCount: number;
+  skippedCount: number;
+  failedCount: number;
+  createdIds: string[];
+  errors: Array<{ id: string; message: string }>;
 }

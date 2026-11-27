@@ -41,6 +41,9 @@ export class Chapter {
   @Prop({ required: true, min: 1, max: 100 })
   order: number;
 
+  @Prop({ type: String, default: null, lowercase: true, trim: true })
+  equivalenceKey: string | null;
+
   @Prop({
     type: String,
     required: true,
@@ -57,3 +60,4 @@ export const ChapterSchema = SchemaFactory.createForClass(Chapter);
 
 ChapterSchema.index({ tenantId: 1, subjectId: 1, nameKey: 1, deletedAt: 1 });
 ChapterSchema.index({ tenantId: 1, order: 1 });
+ChapterSchema.index({ tenantId: 1, equivalenceKey: 1, deletedAt: 1 });

@@ -31,6 +31,9 @@ export class Subject {
   @Prop({ required: true, min: 1, max: 100 })
   order: number;
 
+  @Prop({ type: String, default: null, lowercase: true, trim: true })
+  equivalenceKey: string | null;
+
   @Prop({
     type: String,
     required: true,
@@ -47,3 +50,4 @@ export const SubjectSchema = SchemaFactory.createForClass(Subject);
 
 SubjectSchema.index({ tenantId: 1, standardId: 1, nameKey: 1, deletedAt: 1 });
 SubjectSchema.index({ tenantId: 1, order: 1 });
+SubjectSchema.index({ tenantId: 1, equivalenceKey: 1, deletedAt: 1 });

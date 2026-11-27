@@ -15,6 +15,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "seed": "nest build && node dist/database/seed.js",
+    "backfill:bilingual": "nest build && node dist/database/backfill-bilingual.js",
     "lint": "oxlint --type-aware src/ test/",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --exclude '**/*.e2e-spec.ts'",

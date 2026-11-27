@@ -12,6 +12,7 @@ export interface TopicRecord {
   mediumId: string;
   mediumName: string;
   order: number;
+  equivalenceKey: string | null;
   status: TopicStatus;
   createdAt: string;
   updatedAt: string;

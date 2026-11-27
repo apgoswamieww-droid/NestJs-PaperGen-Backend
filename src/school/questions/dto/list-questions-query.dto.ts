@@ -10,20 +10,26 @@ import {
   ValidateIf,
 } from 'class-validator';
 import {
+  QUESTION_LANGUAGES,
   QUESTION_STATUSES,
+  type QuestionLanguage,
   type QuestionStatus,
 } from '../../../schemas/question.schema.js';
 
 export const QUESTION_PAGE_SIZES = [10, 25, 50] as const;
-export const QUESTION_SORT_FIELDS = [
-  'text',
-  'createdAt',
-  'updatedAt',
-] as const;
+export const QUESTION_SORT_FIELDS = ['text', 'createdAt', 'updatedAt'] as const;
 export const QUESTION_SORT_DIRECTIONS = ['asc', 'desc'] as const;
+export const TRANSLATION_STATE_FILTERS = [
+  'all',
+  'single',
+  'bilingual',
+  'missing_en',
+  'missing_gu',
+] as const;
 
 export type QuestionSortField = (typeof QUESTION_SORT_FIELDS)[number];
 export type QuestionSortDirection = (typeof QUESTION_SORT_DIRECTIONS)[number];
+export type TranslationStateFilter = (typeof TRANSLATION_STATE_FILTERS)[number];
 
 function trimmed({ value }: { value: unknown }): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -100,6 +106,22 @@ export class ListQuestionsQueryDto {
   )
   @IsIn(QUESTION_STATUSES)
   status?: QuestionStatus | '';
+
+  @Transform(trimmed)
+  @ValidateIf(
+    (dto: ListQuestionsQueryDto) =>
+      dto.language !== undefined && dto.language !== '',
+  )
+  @IsIn(QUESTION_LANGUAGES)
+  language?: QuestionLanguage | '';
+
+  @Transform(trimmed)
+  @ValidateIf(
+    (dto: ListQuestionsQueryDto) =>
+      dto.translationState !== undefined && dto.translationState !== '',
+  )
+  @IsIn(TRANSLATION_STATE_FILTERS)
+  translationState?: TranslationStateFilter | '';
 
   @Transform(
     ({ value }: { value: unknown }) =>

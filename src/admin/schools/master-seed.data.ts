@@ -1,4 +1,11 @@
 import { readFileSync } from 'node:fs';
+import {
+  buildChapterEquivalenceKey,
+  buildStandardEquivalenceKey,
+  buildSubjectEquivalenceKey,
+  buildTopicEquivalenceKey,
+  inferMediumCode,
+} from '../../school/shared/bilingual.utils.js';
 
 export interface MasterSeedMedium {
   name: string;
@@ -29,13 +36,19 @@ export interface MasterSeedTopic {
 }
 
 export interface MasterSeedPlans {
-  mediums: string[];
-  standards: Array<{ medium: string; name: string; order: number }>;
+  mediums: Array<{ name: string; code: string | null }>;
+  standards: Array<{
+    medium: string;
+    name: string;
+    order: number;
+    equivalenceKey: string;
+  }>;
   subjects: Array<{
     medium: string;
     standard: string;
     name: string;
     order: number;
+    equivalenceKey: string;
   }>;
   chapters: Array<{
     medium: string;
@@ -43,6 +56,7 @@ export interface MasterSeedPlans {
     subject: string;
     name: string;
     order: number;
+    equivalenceKey: string;
   }>;
   topics: Array<{
     medium: string;
@@ -51,6 +65,7 @@ export interface MasterSeedPlans {
     chapter: string;
     name: string;
     order: number;
+    equivalenceKey: string;
   }>;
 }
 
@@ -66,10 +81,15 @@ export function flattenMasterSeed(seed: MasterSeedMedium[]): MasterSeedPlans {
     chapters: [],
     topics: [],
   };
+  const seenMediums = new Set<string>();
 
   for (const medium of seed) {
-    if (!plans.mediums.includes(medium.name)) {
-      plans.mediums.push(medium.name);
+    if (!seenMediums.has(medium.name)) {
+      seenMediums.add(medium.name);
+      plans.mediums.push({
+        name: medium.name,
+        code: inferMediumCode(medium.name),
+      });
     }
 
     for (const standard of medium.standards) {
@@ -77,6 +97,7 @@ export function flattenMasterSeed(seed: MasterSeedMedium[]): MasterSeedPlans {
         medium: medium.name,
         name: standard.name,
         order: standard.order,
+        equivalenceKey: buildStandardEquivalenceKey(standard.order),
       });
 
       for (const subject of standard.subjects) {
@@ -85,6 +106,10 @@ export function flattenMasterSeed(seed: MasterSeedMedium[]): MasterSeedPlans {
           standard: standard.name,
           name: subject.name,
           order: subject.order,
+          equivalenceKey: buildSubjectEquivalenceKey(
+            standard.order,
+            subject.order,
+          ),
         });
 
         for (const chapter of subject.chapters) {
@@ -94,6 +119,11 @@ export function flattenMasterSeed(seed: MasterSeedMedium[]): MasterSeedPlans {
             subject: subject.name,
             name: chapter.name,
             order: chapter.order,
+            equivalenceKey: buildChapterEquivalenceKey(
+              standard.order,
+              subject.order,
+              chapter.order,
+            ),
           });
 
           for (const topic of chapter.topics) {
@@ -104,6 +134,12 @@ export function flattenMasterSeed(seed: MasterSeedMedium[]): MasterSeedPlans {
               chapter: chapter.name,
               name: topic.name,
               order: topic.order,
+              equivalenceKey: buildTopicEquivalenceKey(
+                standard.order,
+                subject.order,
+                chapter.order,
+                topic.order,
+              ),
             });
           }
         }

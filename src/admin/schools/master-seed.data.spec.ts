@@ -63,7 +63,9 @@ describe('loadMasterSeed', () => {
   it('has no duplicate names within a parent and no empty names', () => {
     const plans = flattenMasterSeed(loadMasterSeed());
 
-    expect(new Set(plans.mediums).size).toBe(plans.mediums.length);
+    expect(new Set(plans.mediums.map((entry) => entry.name)).size).toBe(
+      plans.mediums.length,
+    );
 
     const standardKeys = plans.standards.map(
       (standard) => `${standard.medium}|${nameKeyOf(standard.name)}`,
@@ -87,7 +89,7 @@ describe('loadMasterSeed', () => {
     expect(new Set(topicKeys).size).toBe(topicKeys.length);
     expect(
       [
-        ...plans.mediums,
+        ...plans.mediums.map((entry) => entry.name),
         ...plans.standards.map((entry) => entry.name),
         ...plans.subjects.map((entry) => entry.name),
         ...plans.chapters.map((entry) => entry.name),

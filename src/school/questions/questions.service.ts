@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -15,15 +16,28 @@ import { QuestionType } from '../../schemas/question-type.schema.js';
 import {
   Question,
   type QuestionDocument,
+  type QuestionLanguage,
   type QuestionOption,
   type QuestionStatus,
+  type TranslationStatus,
 } from '../../schemas/question.schema.js';
 import { Standard } from '../../schemas/standard.schema.js';
 import { Subject } from '../../schemas/subject.schema.js';
 import { Topic } from '../../schemas/topic.schema.js';
 import { User } from '../../schemas/user.schema.js';
+import { inferLanguageFromMedium } from '../shared/bilingual.utils.js';
+import type {
+  BulkTranslateQuestionsDto,
+  CreateBilingualQuestionDto,
+  GenerateTranslationDto,
+  MapTargetQueryDto,
+  TranslateQuestionDraftDto,
+} from './dto/bilingual-question.dto.js';
 import type { CreateQuestionDto } from './dto/create-question.dto.js';
-import type { ListQuestionsQueryDto } from './dto/list-questions-query.dto.js';
+import type {
+  ListQuestionsQueryDto,
+  TranslationStateFilter,
+} from './dto/list-questions-query.dto.js';
 import type { UpdateQuestionDto } from './dto/update-question.dto.js';
 import {
   hasQuestionAnswer,
@@ -32,11 +46,18 @@ import {
   type QuestionOptionValue,
 } from './question-options.js';
 import type {
+  BilingualQuestionResult,
+  BulkTranslateQuestionsResult,
+  CrossMediumTargetMapping,
+  LinkedTranslationSummary,
   QuestionListItem,
   QuestionRecord,
   QuestionsPage,
   QuestionsSummary,
+  TranslateQuestionDraftResult,
 } from './questions.types.js';
+import { CrossMediumMapperService } from './translation/cross-medium-mapper.service.js';
+import { QuestionTranslationService } from './translation/question-translation.service.js';
 
 interface ChapterDetail {
   name: string;
@@ -62,6 +83,7 @@ interface DisplayMaps {
   questionTypes: Map<string, string>;
   difficultyLevels: Map<string, string>;
   bloomLevels: Map<string, string>;
+  linkedByGroupId: Map<string, LinkedTranslationSummary[]>;
 }
 
 interface WriteReferenceInput {
@@ -103,6 +125,8 @@ export class QuestionsService {
     private readonly bloomLevelModel: Model<BloomLevel>,
     @InjectModel(User.name)
     private readonly userModel: Model<User>,
+    private readonly translationService: QuestionTranslationService,
+    private readonly crossMediumMapper: CrossMediumMapperService,
   ) {}
 
   async list(
@@ -118,6 +142,18 @@ export class QuestionsService {
 
     if (query.status) {
       filter.status = query.status;
+    }
+
+    if (query.language) {
+      filter.language = query.language;
+    }
+
+    if (query.translationState && query.translationState !== 'all') {
+      await this.applyTranslationStateFilter(
+        tenantId,
+        filter,
+        query.translationState,
+      );
     }
 
     if (query.questionTypeId) {
@@ -182,12 +218,78 @@ export class QuestionsService {
     return this.recordFor(tenantId, question);
   }
 
+  async mapTarget(
+    auth: AuthIdentity,
+    query: MapTargetQueryDto,
+  ): Promise<CrossMediumTargetMapping> {
+    const tenantId = this.tenantScope(auth);
+
+    return this.crossMediumMapper.mapChapterAndTopic(
+      tenantId,
+      query.targetLanguage,
+      query.chapterId,
+      query.topicId ?? null,
+    );
+  }
+
+  async translateDraft(
+    auth: AuthIdentity,
+    dto: TranslateQuestionDraftDto,
+  ): Promise<TranslateQuestionDraftResult> {
+    const tenantId = this.tenantScope(auth);
+    const normalized = normalizeQuestionOptions(dto.options ?? []);
+
+    if (normalized.errors.length > 0) {
+      throw new BadRequestException(normalized.errors[0]);
+    }
+
+    let sourceLanguage = dto.sourceLanguage;
+
+    if (
+      !sourceLanguage &&
+      dto.chapterId &&
+      Types.ObjectId.isValid(dto.chapterId)
+    ) {
+      sourceLanguage = await this.languageForChapter(
+        tenantId,
+        new Types.ObjectId(dto.chapterId),
+      );
+    }
+
+    if (!sourceLanguage) {
+      sourceLanguage = dto.targetLanguage === 'gu' ? 'en' : 'gu';
+    }
+
+    const [translated, targetMapping] = await Promise.all([
+      this.translationService.translateQuestion({
+        sourceLanguage,
+        targetLanguage: dto.targetLanguage,
+        text: dto.text,
+        options: normalized.value,
+        answer: dto.answer?.trim() ?? '',
+        explanation: dto.explanation?.trim() ?? '',
+      }),
+      this.crossMediumMapper.mapChapterAndTopic(
+        tenantId,
+        dto.targetLanguage,
+        dto.chapterId ?? null,
+        dto.topicId ?? null,
+      ),
+    ]);
+
+    return {
+      ...translated,
+      targetMapping,
+    };
+  }
+
   async create(
     auth: AuthIdentity,
     dto: CreateQuestionDto,
   ): Promise<QuestionRecord> {
     const tenantId = this.tenantScope(auth);
     const refs = await this.resolveWriteReferences(tenantId, dto);
+    const language = await this.languageForChapter(tenantId, refs.chapterId);
     const { value: options, errors } = normalizeQuestionOptions(
       dto.options ?? [],
     );
@@ -212,12 +314,345 @@ export class QuestionsService {
       source: dto.source?.trim() ?? '',
       tags: normalizeQuestionTags(dto.tags ?? []),
       status,
+      language,
+      translationGroupId: null,
+      translatedFromId: null,
+      translationStatus: 'original',
       createdBy: actorId,
       updatedBy: actorId,
       deletedAt: null,
     });
 
     return this.recordFor(tenantId, question);
+  }
+
+  async createBilingual(
+    auth: AuthIdentity,
+    dto: CreateBilingualQuestionDto,
+  ): Promise<BilingualQuestionResult> {
+    const tenantId = this.tenantScope(auth);
+    const actorId = this.actorId(auth);
+    const [primaryRefs, secondaryRefs] = await Promise.all([
+      this.resolveWriteReferences(tenantId, dto.primary),
+      this.resolveWriteReferences(tenantId, dto.secondary),
+    ]);
+    const [primaryLanguage, secondaryLanguage] = await Promise.all([
+      this.languageForChapter(tenantId, primaryRefs.chapterId),
+      this.languageForChapter(tenantId, secondaryRefs.chapterId),
+    ]);
+
+    if (primaryLanguage === secondaryLanguage) {
+      throw new BadRequestException(
+        'Primary and secondary questions must belong to different medium languages.',
+      );
+    }
+
+    const primaryNormalized = normalizeQuestionOptions(
+      dto.primary.options ?? [],
+    );
+
+    if (primaryNormalized.errors.length > 0) {
+      throw new BadRequestException(primaryNormalized.errors[0]);
+    }
+
+    const secondaryNormalized = normalizeQuestionOptions(
+      dto.secondary.options ?? [],
+    );
+
+    if (secondaryNormalized.errors.length > 0) {
+      throw new BadRequestException(secondaryNormalized.errors[0]);
+    }
+
+    const primaryAnswer = dto.primary.answer?.trim() ?? '';
+    const secondaryAnswer = dto.secondary.answer?.trim() ?? '';
+    const primaryStatus = dto.primary.status ?? 'active';
+    const secondaryStatus = dto.secondary.status ?? 'inactive';
+
+    this.ensureAnswerKey(primaryStatus, primaryAnswer, primaryNormalized.value);
+    this.ensureAnswerKey(
+      secondaryStatus,
+      secondaryAnswer,
+      secondaryNormalized.value,
+    );
+
+    const translationGroupId = new Types.ObjectId();
+
+    const primary = await this.questionModel.create({
+      tenantId,
+      ...primaryRefs,
+      text: dto.primary.text,
+      options: primaryNormalized.value,
+      answer: primaryAnswer,
+      explanation: dto.primary.explanation?.trim() ?? '',
+      source: dto.primary.source?.trim() ?? '',
+      tags: normalizeQuestionTags(dto.primary.tags ?? []),
+      status: primaryStatus,
+      language: primaryLanguage,
+      translationGroupId,
+      translatedFromId: null,
+      translationStatus: 'original',
+      createdBy: actorId,
+      updatedBy: actorId,
+      deletedAt: null,
+    });
+
+    const secondary = await this.questionModel.create({
+      tenantId,
+      ...secondaryRefs,
+      text: dto.secondary.text,
+      options: secondaryNormalized.value,
+      answer: secondaryAnswer,
+      explanation: dto.secondary.explanation?.trim() ?? '',
+      source: dto.secondary.source?.trim() ?? dto.primary.source?.trim() ?? '',
+      tags: normalizeQuestionTags(dto.secondary.tags ?? dto.primary.tags ?? []),
+      status: secondaryStatus,
+      language: secondaryLanguage,
+      translationGroupId,
+      translatedFromId: primary._id,
+      translationStatus: dto.secondaryTranslationStatus ?? 'verified',
+      createdBy: actorId,
+      updatedBy: actorId,
+      deletedAt: null,
+    });
+
+    const [primaryRecord, secondaryRecord] = await Promise.all([
+      this.recordFor(tenantId, primary),
+      this.recordFor(tenantId, secondary),
+    ]);
+
+    return {
+      primary: primaryRecord,
+      secondary: secondaryRecord,
+      translationGroupId: translationGroupId.toString(),
+    };
+  }
+
+  async generateTranslation(
+    auth: AuthIdentity,
+    id: string,
+    dto: GenerateTranslationDto,
+  ): Promise<QuestionRecord> {
+    const tenantId = this.tenantScope(auth);
+    const source = await this.findQuestion(tenantId, id);
+    const sourceLanguage: QuestionLanguage =
+      source.language ??
+      (await this.languageForChapter(tenantId, source.chapterId));
+    const targetLanguage: QuestionLanguage =
+      dto.targetLanguage ?? (sourceLanguage === 'en' ? 'gu' : 'en');
+
+    if (targetLanguage === sourceLanguage) {
+      throw new BadRequestException(
+        'Target translation language must be different from the source question language.',
+      );
+    }
+
+    if (source.translationGroupId) {
+      const existingSibling = await this.questionModel
+        .exists({
+          tenantId,
+          translationGroupId: source.translationGroupId,
+          language: targetLanguage,
+          deletedAt: null,
+        })
+        .exec();
+
+      if (existingSibling) {
+        throw new ConflictException(
+          `A ${targetLanguage === 'gu' ? 'Gujarati' : 'English'} translation already exists for this question.`,
+        );
+      }
+    }
+
+    let targetChapterId: Types.ObjectId;
+    let targetTopicId: Types.ObjectId | null = null;
+
+    if (dto.targetChapterId) {
+      const chapter = await this.findActiveChapter(
+        tenantId,
+        dto.targetChapterId,
+      );
+
+      targetChapterId = chapter._id;
+      const chapterLang = await this.languageForChapter(
+        tenantId,
+        targetChapterId,
+      );
+
+      if (chapterLang !== targetLanguage) {
+        throw new BadRequestException(
+          'Selected target chapter does not belong to the target language medium.',
+        );
+      }
+
+      targetTopicId = await this.resolveTopicId(
+        tenantId,
+        dto.targetTopicId,
+        targetChapterId,
+      );
+    } else {
+      const mapping = await this.crossMediumMapper.mapChapterAndTopic(
+        tenantId,
+        targetLanguage,
+        source.chapterId.toString(),
+        source.topicId?.toString() ?? null,
+      );
+
+      if (!mapping.chapterId) {
+        throw new BadRequestException(
+          'No matching active chapter found for the target medium. Link equivalent chapters in Masters or select a target chapter manually.',
+        );
+      }
+
+      targetChapterId = new Types.ObjectId(mapping.chapterId);
+      targetTopicId = mapping.topicId
+        ? new Types.ObjectId(mapping.topicId)
+        : null;
+    }
+
+    const sourceOptions = optionsOf(source);
+    let targetText: string;
+    let targetOptions: QuestionOptionValue[];
+    let targetAnswer: string;
+    let targetExplanation: string;
+    let translationStatus: TranslationStatus;
+
+    if (dto.text !== undefined) {
+      const normalized = normalizeQuestionOptions(dto.options ?? sourceOptions);
+
+      if (normalized.errors.length > 0) {
+        throw new BadRequestException(normalized.errors[0]);
+      }
+
+      targetText = dto.text;
+      targetOptions = normalized.value;
+      targetAnswer = dto.answer?.trim() ?? '';
+      targetExplanation = dto.explanation?.trim() ?? '';
+      translationStatus = dto.translationStatus ?? 'verified';
+    } else {
+      const translated = await this.translationService.translateQuestion({
+        sourceLanguage,
+        targetLanguage,
+        text: source.text,
+        options: sourceOptions,
+        answer: source.answer,
+        explanation: source.explanation,
+      });
+
+      targetText = translated.text;
+      targetOptions = translated.options;
+      targetAnswer = translated.answer;
+      targetExplanation = translated.explanation;
+      translationStatus = dto.translationStatus ?? 'ai_draft';
+    }
+
+    const status = dto.status ?? 'inactive';
+
+    this.ensureAnswerKey(status, targetAnswer, targetOptions);
+
+    const translationGroupId =
+      source.translationGroupId ?? new Types.ObjectId();
+
+    if (!source.translationGroupId) {
+      await this.questionModel
+        .updateOne({ _id: source._id }, { $set: { translationGroupId } })
+        .exec();
+    }
+
+    const actorId = this.actorId(auth);
+    const created = await this.questionModel.create({
+      tenantId,
+      chapterId: targetChapterId,
+      topicId: targetTopicId,
+      questionTypeId: source.questionTypeId,
+      difficultyLevelId: source.difficultyLevelId,
+      bloomLevelId: source.bloomLevelId,
+      text: targetText,
+      options: targetOptions,
+      answer: targetAnswer,
+      explanation: targetExplanation,
+      source: source.source,
+      tags: [...source.tags],
+      status,
+      language: targetLanguage,
+      translationGroupId,
+      translatedFromId: source._id,
+      translationStatus,
+      createdBy: actorId,
+      updatedBy: actorId,
+      deletedAt: null,
+    });
+
+    return this.recordFor(tenantId, created);
+  }
+
+  async bulkTranslate(
+    auth: AuthIdentity,
+    dto: BulkTranslateQuestionsDto,
+  ): Promise<BulkTranslateQuestionsResult> {
+    const tenantId = this.tenantScope(auth);
+    const uniqueQuestionIds = [
+      ...new Set(dto.questionIds.map((id) => id.trim())),
+    ];
+    let createdCount = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+    const createdIds: string[] = [];
+    const errors: Array<{ id: string; message: string }> = [];
+
+    for (const id of uniqueQuestionIds) {
+      try {
+        const source = await this.findQuestion(tenantId, id);
+        const sourceLang: QuestionLanguage =
+          source.language ??
+          (await this.languageForChapter(tenantId, source.chapterId));
+
+        if (sourceLang === dto.targetLanguage) {
+          skippedCount += 1;
+          continue;
+        }
+
+        if (source.translationGroupId) {
+          const exists = await this.questionModel
+            .exists({
+              tenantId,
+              translationGroupId: source.translationGroupId,
+              language: dto.targetLanguage,
+              deletedAt: null,
+            })
+            .exec();
+
+          if (exists) {
+            skippedCount += 1;
+            continue;
+          }
+        }
+
+        const created = await this.generateTranslation(auth, id, {
+          targetLanguage: dto.targetLanguage,
+          status: dto.status ?? 'inactive',
+        });
+
+        createdCount += 1;
+        createdIds.push(created.id);
+      } catch (error: unknown) {
+        failedCount += 1;
+        errors.push({
+          id,
+          message:
+            error instanceof Error
+              ? error.message
+              : 'Failed to generate translation.',
+        });
+      }
+    }
+
+    return {
+      createdCount,
+      skippedCount,
+      failedCount,
+      createdIds,
+      errors,
+    };
   }
 
   async update(
@@ -241,6 +676,10 @@ export class QuestionsService {
       chapterId = chapter._id;
       chapterChanged = true;
       updates['chapterId'] = chapter._id;
+      updates['language'] = await this.languageForChapter(
+        tenantId,
+        chapter._id,
+      );
     }
 
     if (dto.topicId !== undefined) {
@@ -342,11 +781,23 @@ export class QuestionsService {
 
     this.ensureAnswerKey(status, answer, options);
 
+    const contentEdited =
+      dto.text !== undefined ||
+      optionsChanged ||
+      dto.answer !== undefined ||
+      dto.explanation !== undefined;
+
+    if (question.translationStatus === 'ai_draft' && contentEdited) {
+      updates['translationStatus'] = 'verified';
+    }
+
     if (Object.keys(updates).length === 0) {
       return this.recordFor(tenantId, question);
     }
 
-    updates['updatedBy'] = this.actorId(auth);
+    const actorId = this.actorId(auth);
+
+    updates['updatedBy'] = actorId;
 
     const updated = await this.questionModel
       .findByIdAndUpdate(
@@ -359,6 +810,15 @@ export class QuestionsService {
     if (!updated) {
       throw new NotFoundException('Question not found.');
     }
+
+    await this.syncLinkedQuestions(
+      tenantId,
+      actorId,
+      updated,
+      dto,
+      options,
+      optionsChanged,
+    );
 
     return this.recordFor(tenantId, updated);
   }
@@ -896,7 +1356,29 @@ export class QuestionsService {
     tenantId: Types.ObjectId,
     questions: QuestionDocument[],
   ): Promise<DisplayMaps> {
-    const chapterIds = questions.map((question) => question.chapterId);
+    const groupIds = uniqueIds(
+      questions
+        .map((q) => q.translationGroupId)
+        .filter((id): id is Types.ObjectId => id !== null),
+    );
+    const siblingDocs =
+      groupIds.length > 0
+        ? await this.questionModel
+            .find({
+              tenantId,
+              translationGroupId: { $in: groupIds },
+              deletedAt: null,
+            })
+            .select(
+              '_id language chapterId status translationStatus translationGroupId',
+            )
+            .exec()
+        : [];
+
+    const chapterIds = [
+      ...questions.map((question) => question.chapterId),
+      ...siblingDocs.map((sibling) => sibling.chapterId),
+    ];
     const chapters = await this.chapterDetails(tenantId, chapterIds);
     const subjectIds = [...chapters.values()].map(
       (chapter) => chapter.subjectId,
@@ -935,6 +1417,34 @@ export class QuestionsService {
         ),
       ]);
 
+    const linkedByGroupId = new Map<string, LinkedTranslationSummary[]>();
+
+    for (const sibling of siblingDocs) {
+      if (!sibling.translationGroupId) {
+        continue;
+      }
+
+      const groupKey = sibling.translationGroupId.toString();
+      const ch = chapters.get(sibling.chapterId.toString());
+      const su = ch ? subjects.get(ch.subjectId.toString()) : undefined;
+      const st = su ? standards.get(su.standardId.toString()) : undefined;
+      const medId = st?.mediumId.toString() ?? '';
+
+      const entry: LinkedTranslationSummary = {
+        id: sibling._id.toString(),
+        language: sibling.language ?? 'en',
+        mediumId: medId,
+        mediumName: mediums.get(medId) ?? 'Unknown',
+        chapterName: ch?.name ?? 'Unknown',
+        status: sibling.status,
+        translationStatus: sibling.translationStatus ?? 'original',
+      };
+      const list = linkedByGroupId.get(groupKey) ?? [];
+
+      list.push(entry);
+      linkedByGroupId.set(groupKey, list);
+    }
+
     return {
       chapters,
       subjects,
@@ -944,6 +1454,7 @@ export class QuestionsService {
       questionTypes,
       difficultyLevels,
       bloomLevels,
+      linkedByGroupId,
     };
   }
 
@@ -964,11 +1475,23 @@ export class QuestionsService {
     const updatedAt = question.get('updatedAt') as Date | undefined;
     const topicId = question.topicId?.toString() ?? null;
     const bloomLevelId = question.bloomLevelId?.toString() ?? null;
+    const translationGroupId = question.translationGroupId?.toString() ?? null;
+    const selfId = question._id.toString();
+    const linkedTranslations = translationGroupId
+      ? (maps.linkedByGroupId.get(translationGroupId) ?? []).filter(
+          (entry) => entry.id !== selfId,
+        )
+      : [];
 
     return {
-      id: question._id.toString(),
+      id: selfId,
       text: question.text,
       status: question.status,
+      language: question.language ?? 'en',
+      translationGroupId,
+      translatedFromId: question.translatedFromId?.toString() ?? null,
+      translationStatus: question.translationStatus ?? 'original',
+      linkedTranslations,
       chapterId: question.chapterId.toString(),
       chapterName: chapter?.name ?? 'Unknown',
       subjectId: chapter?.subjectId.toString() ?? '',
@@ -1149,6 +1672,158 @@ export class QuestionsService {
     return new Map(
       documents.map((document) => [document._id.toString(), document.name]),
     );
+  }
+
+  private async languageForChapter(
+    tenantId: Types.ObjectId,
+    chapterId: Types.ObjectId,
+  ): Promise<QuestionLanguage> {
+    const chapter = await this.chapterModel
+      .findOne({ _id: chapterId, tenantId })
+      .select('subjectId')
+      .exec();
+    const subject = chapter
+      ? await this.subjectModel
+          .findOne({ _id: chapter.subjectId, tenantId })
+          .select('standardId')
+          .exec()
+      : null;
+    const standard = subject
+      ? await this.standardModel
+          .findOne({ _id: subject.standardId, tenantId })
+          .select('mediumId')
+          .exec()
+      : null;
+    const medium = standard
+      ? await this.mediumModel
+          .findOne({ _id: standard.mediumId, tenantId })
+          .select('name code')
+          .exec()
+      : null;
+
+    return medium ? inferLanguageFromMedium(medium.name, medium.code) : 'en';
+  }
+
+  private async applyTranslationStateFilter(
+    tenantId: Types.ObjectId,
+    filter: QueryFilter<Question>,
+    state: TranslationStateFilter,
+  ): Promise<void> {
+    if (state === 'bilingual' || state === 'single') {
+      const grouped = await this.questionModel
+        .aggregate<{ _id: Types.ObjectId; count: number }>([
+          {
+            $match: {
+              tenantId,
+              deletedAt: null,
+              translationGroupId: { $ne: null },
+            },
+          },
+          { $group: { _id: '$translationGroupId', count: { $sum: 1 } } },
+          { $match: { count: { $gte: 2 } } },
+        ])
+        .exec();
+      const bilingualIds = grouped.map((entry) => entry._id);
+
+      filter.translationGroupId =
+        state === 'bilingual' ? { $in: bilingualIds } : { $nin: bilingualIds };
+      return;
+    }
+
+    const expectedSourceLang: QuestionLanguage =
+      state === 'missing_gu' ? 'en' : 'gu';
+    const expectedTargetLang: QuestionLanguage =
+      state === 'missing_gu' ? 'gu' : 'en';
+
+    const targetGroupIds = await this.questionModel
+      .find({
+        tenantId,
+        deletedAt: null,
+        translationGroupId: { $ne: null },
+        language: expectedTargetLang,
+      })
+      .distinct('translationGroupId')
+      .exec();
+
+    filter.language = expectedSourceLang;
+    filter.translationGroupId = { $nin: targetGroupIds };
+  }
+
+  private async syncLinkedQuestions(
+    tenantId: Types.ObjectId,
+    actorId: Types.ObjectId | null,
+    updated: QuestionDocument,
+    dto: UpdateQuestionDto,
+    options: QuestionOptionValue[],
+    optionsChanged: boolean,
+  ): Promise<void> {
+    if (!updated.translationGroupId) {
+      return;
+    }
+
+    const siblings = await this.questionModel
+      .find({
+        tenantId,
+        translationGroupId: updated.translationGroupId,
+        _id: { $ne: updated._id },
+        deletedAt: null,
+      })
+      .exec();
+
+    for (const sibling of siblings) {
+      const siblingUpdates: Record<string, unknown> = {};
+
+      if (dto.questionTypeId !== undefined) {
+        siblingUpdates['questionTypeId'] = updated.questionTypeId;
+      }
+
+      if (dto.difficultyLevelId !== undefined) {
+        siblingUpdates['difficultyLevelId'] = updated.difficultyLevelId;
+      }
+
+      if (dto.bloomLevelId !== undefined) {
+        siblingUpdates['bloomLevelId'] = updated.bloomLevelId;
+      }
+
+      if (dto.source !== undefined) {
+        siblingUpdates['source'] = updated.source;
+      }
+
+      if (dto.tags !== undefined) {
+        siblingUpdates['tags'] = [...updated.tags];
+      }
+
+      let postSyncOptions = optionsOf(sibling);
+
+      if (
+        optionsChanged &&
+        postSyncOptions.length === options.length &&
+        options.length > 0
+      ) {
+        postSyncOptions = postSyncOptions.map((opt, index) => ({
+          ...opt,
+          isCorrect: options[index]?.isCorrect ?? opt.isCorrect,
+        }));
+        siblingUpdates['options'] = postSyncOptions;
+      }
+
+      if (dto.status !== undefined) {
+        const canActivate =
+          dto.status === 'inactive' ||
+          hasQuestionAnswer(sibling.answer, postSyncOptions);
+
+        if (canActivate) {
+          siblingUpdates['status'] = dto.status;
+        }
+      }
+
+      if (Object.keys(siblingUpdates).length > 0) {
+        siblingUpdates['updatedBy'] = actorId;
+        await this.questionModel
+          .updateOne({ _id: sibling._id }, { $set: siblingUpdates })
+          .exec();
+      }
+    }
   }
 }
 

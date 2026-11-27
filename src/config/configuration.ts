@@ -52,7 +52,18 @@ export const mailConfig = registerAs('mail', () => ({
   inviteTtlHours: Number(process.env['INVITE_TTL_HOURS'] ?? 72),
 }));
 
+export const translationConfig = registerAs('translation', () => ({
+  provider: (process.env['TRANSLATION_PROVIDER'] ?? 'free_llm_router').trim(),
+  baseUrl: (
+    process.env['LLM_ROUTER_BASE_URL'] ?? 'http://localhost:3001/v1'
+  ).replace(/\/+$/, ''),
+  apiKey: (process.env['LLM_ROUTER_API_KEY'] ?? '').trim(),
+  model: (process.env['LLM_ROUTER_MODEL'] ?? 'auto').trim() || 'auto',
+  timeoutMs: Number(process.env['LLM_ROUTER_TIMEOUT_MS'] ?? 45_000),
+}));
+
 export type AppConfig = ReturnType<typeof appConfig>;
 export type DatabaseConfig = ReturnType<typeof databaseConfig>;
 export type AuthConfig = ReturnType<typeof authConfig>;
 export type MailConfig = ReturnType<typeof mailConfig>;
+export type TranslationConfig = ReturnType<typeof translationConfig>;

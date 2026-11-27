@@ -8,6 +8,7 @@ export interface SubjectRecord {
   mediumId: string;
   mediumName: string;
   order: number;
+  equivalenceKey: string | null;
   status: SubjectStatus;
   createdAt: string;
   updatedAt: string;

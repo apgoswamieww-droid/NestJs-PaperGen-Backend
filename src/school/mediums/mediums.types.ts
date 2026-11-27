@@ -3,6 +3,7 @@ import type { MediumStatus } from '../../schemas/medium.schema.js';
 export interface MediumRecord {
   id: string;
   name: string;
+  code: string | null;
   status: MediumStatus;
   createdAt: string;
   updatedAt: string;

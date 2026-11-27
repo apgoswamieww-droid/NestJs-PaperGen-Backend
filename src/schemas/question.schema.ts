@@ -9,8 +9,16 @@ import { Topic } from './topic.schema.js';
 import { User } from './user.schema.js';
 
 export const QUESTION_STATUSES = ['active', 'inactive'] as const;
+export const QUESTION_LANGUAGES = ['en', 'gu'] as const;
+export const TRANSLATION_STATUSES = [
+  'original',
+  'ai_draft',
+  'verified',
+] as const;
 
 export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
+export type QuestionLanguage = (typeof QUESTION_LANGUAGES)[number];
+export type TranslationStatus = (typeof TRANSLATION_STATUSES)[number];
 export type QuestionDocument = HydratedDocument<Question>;
 
 @Schema({ _id: false })
@@ -89,6 +97,29 @@ export class Question {
   })
   status: QuestionStatus;
 
+  @Prop({
+    type: String,
+    required: true,
+    enum: QUESTION_LANGUAGES,
+    default: 'en',
+    index: true,
+  })
+  language: QuestionLanguage;
+
+  @Prop({ type: Types.ObjectId, default: null, index: true })
+  translationGroupId: Types.ObjectId | null;
+
+  @Prop({ type: Types.ObjectId, ref: Question.name, default: null })
+  translatedFromId: Types.ObjectId | null;
+
+  @Prop({
+    type: String,
+    required: true,
+    enum: TRANSLATION_STATUSES,
+    default: 'original',
+  })
+  translationStatus: TranslationStatus;
+
   @Prop({ type: Types.ObjectId, ref: User.name, default: null })
   createdBy: Types.ObjectId | null;
 
@@ -116,3 +147,10 @@ QuestionSchema.index({
 });
 QuestionSchema.index({ tenantId: 1, status: 1, deletedAt: 1 });
 QuestionSchema.index({ tenantId: 1, createdAt: -1 });
+QuestionSchema.index({
+  tenantId: 1,
+  translationGroupId: 1,
+  language: 1,
+  deletedAt: 1,
+});
+QuestionSchema.index({ tenantId: 1, language: 1, deletedAt: 1 });

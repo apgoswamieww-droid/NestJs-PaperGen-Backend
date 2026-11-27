@@ -26,12 +26,16 @@ import type { MasterSeedResult } from './master-seed.types.js';
 interface SeedDocument {
   nameKey: string;
   deletedAt: Date | null;
+  code?: string | null;
+  equivalenceKey?: string | null;
 }
 
 interface SeedRow {
   parentId: Types.ObjectId;
   name: string;
   order?: number;
+  code?: string | null;
+  equivalenceKey?: string | null;
 }
 
 interface UpsertedLevel {
@@ -92,7 +96,11 @@ export class MasterSeedService {
       this.mediumModel,
       tenantId,
       null,
-      plans.mediums.map((name) => ({ parentId: tenantId, name })),
+      plans.mediums.map((medium) => ({
+        parentId: tenantId,
+        name: medium.name,
+        code: medium.code,
+      })),
     );
 
     const mediumId = (name: string): Types.ObjectId =>
@@ -106,6 +114,7 @@ export class MasterSeedService {
         parentId: mediumId(standard.medium),
         name: standard.name,
         order: standard.order,
+        equivalenceKey: standard.equivalenceKey,
       })),
     );
 
@@ -124,6 +133,7 @@ export class MasterSeedService {
         parentId: standardId(subject.medium, subject.standard),
         name: subject.name,
         order: subject.order,
+        equivalenceKey: subject.equivalenceKey,
       })),
     );
 
@@ -146,6 +156,7 @@ export class MasterSeedService {
         parentId: subjectId(chapter.medium, chapter.standard, chapter.subject),
         name: chapter.name,
         order: chapter.order,
+        equivalenceKey: chapter.equivalenceKey,
       })),
       { referenceType: 'ncert' },
     );
@@ -175,6 +186,7 @@ export class MasterSeedService {
         ),
         name: topic.name,
         order: topic.order,
+        equivalenceKey: topic.equivalenceKey,
       })),
     );
 
@@ -226,6 +238,11 @@ export class MasterSeedService {
     const seen = new Set<string>();
     const missing: SeedRow[] = [];
     const restoredIds: Types.ObjectId[] = [];
+    const metadataUpdates: Array<{
+      _id: Types.ObjectId;
+      code?: string | null;
+      equivalenceKey?: string | null;
+    }> = [];
     let reused = 0;
 
     for (const row of rows) {
@@ -247,10 +264,22 @@ export class MasterSeedService {
           restoredIds.push(document._id);
         }
 
+        const missingCode = row.code !== undefined && !document.code;
+        const missingEquiv =
+          row.equivalenceKey !== undefined && !document.equivalenceKey;
+
+        if (missingCode || missingEquiv) {
+          metadataUpdates.push({
+            _id: document._id,
+            ...(missingCode ? { code: row.code } : {}),
+            ...(missingEquiv ? { equivalenceKey: row.equivalenceKey } : {}),
+          });
+        }
+
         continue;
       }
 
-      missing.push({ ...row, order: row.order });
+      missing.push(row);
     }
 
     if (missing.length > 0) {
@@ -261,6 +290,10 @@ export class MasterSeedService {
           name: row.name,
           nameKey: nameKeyOf(row.name),
           ...(row.order === undefined ? {} : { order: row.order }),
+          ...(row.code === undefined ? {} : { code: row.code }),
+          ...(row.equivalenceKey === undefined
+            ? {}
+            : { equivalenceKey: row.equivalenceKey }),
           status: 'active',
           deletedAt: null,
           ...extraFields,
@@ -273,6 +306,17 @@ export class MasterSeedService {
           document._id,
         );
       });
+    }
+
+    if (metadataUpdates.length > 0) {
+      await model.bulkWrite(
+        metadataUpdates.map(({ _id, ...fields }) => ({
+          updateOne: {
+            filter: { _id },
+            update: { $set: fields },
+          },
+        })),
+      );
     }
 
     if (restoredIds.length > 0) {

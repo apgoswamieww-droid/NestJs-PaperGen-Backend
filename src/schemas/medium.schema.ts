@@ -19,6 +19,9 @@ export class Medium {
   @Prop({ type: String, required: true, lowercase: true, trim: true })
   nameKey: string;
 
+  @Prop({ type: String, default: null, lowercase: true, trim: true })
+  code: string | null;
+
   @Prop({
     type: String,
     required: true,
@@ -34,3 +37,4 @@ export class Medium {
 export const MediumSchema = SchemaFactory.createForClass(Medium);
 
 MediumSchema.index({ tenantId: 1, nameKey: 1, deletedAt: 1 });
+MediumSchema.index({ tenantId: 1, code: 1, deletedAt: 1 });

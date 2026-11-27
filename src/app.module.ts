@@ -15,6 +15,7 @@ import {
   authConfig,
   databaseConfig,
   mailConfig,
+  translationConfig,
 } from './config/configuration.js';
 import { validateEnv } from './config/env.validation.js';
 import { HealthModule } from './health/health.module.js';
@@ -35,7 +36,13 @@ import { SchoolUsersModule } from './school/users/school-users.module.js';
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
-      load: [appConfig, databaseConfig, authConfig, mailConfig],
+      load: [
+        appConfig,
+        databaseConfig,
+        authConfig,
+        mailConfig,
+        translationConfig,
+      ],
       validate: validateEnv,
     }),
     ThrottlerModule.forRootAsync({

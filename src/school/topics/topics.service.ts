@@ -135,6 +135,7 @@ export class TopicsService {
       name: dto.name,
       nameKey,
       order: dto.order,
+      equivalenceKey: dto.equivalenceKey ?? null,
       status: dto.status ?? 'active',
       deletedAt: null,
     });
@@ -172,6 +173,10 @@ export class TopicsService {
 
     if (dto.order !== undefined) {
       updates['order'] = dto.order;
+    }
+
+    if (dto.equivalenceKey !== undefined) {
+      updates['equivalenceKey'] = dto.equivalenceKey;
     }
 
     if (dto.status !== undefined) {
@@ -483,6 +488,7 @@ export class TopicsService {
       mediumId,
       mediumName: mediumNames.get(mediumId) ?? 'Unknown',
       order: topic.order,
+      equivalenceKey: topic.equivalenceKey ?? null,
       status: topic.status,
       createdAt: (createdAt ?? new Date()).toISOString(),
       updatedAt: (updatedAt ?? createdAt ?? new Date()).toISOString(),

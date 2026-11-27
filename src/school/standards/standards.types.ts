@@ -6,6 +6,7 @@ export interface StandardRecord {
   mediumId: string;
   mediumName: string;
   order: number;
+  equivalenceKey: string | null;
   status: StandardStatus;
   createdAt: string;
   updatedAt: string;

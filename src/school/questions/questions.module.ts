@@ -22,6 +22,10 @@ import { Topic, TopicSchema } from '../../schemas/topic.schema.js';
 import { User, UserSchema } from '../../schemas/user.schema.js';
 import { QuestionsController } from './questions.controller.js';
 import { QuestionsService } from './questions.service.js';
+import { CrossMediumMapperService } from './translation/cross-medium-mapper.service.js';
+import { FreeLlmRouterProvider } from './translation/free-llm-router.provider.js';
+import { QuestionTranslationService } from './translation/question-translation.service.js';
+import { TRANSLATION_PROVIDER } from './translation/translation.types.js';
 
 @Module({
   imports: [
@@ -40,6 +44,15 @@ import { QuestionsService } from './questions.service.js';
     ]),
   ],
   controllers: [QuestionsController],
-  providers: [QuestionsService],
+  providers: [
+    QuestionsService,
+    CrossMediumMapperService,
+    QuestionTranslationService,
+    FreeLlmRouterProvider,
+    {
+      provide: TRANSLATION_PROVIDER,
+      useExisting: FreeLlmRouterProvider,
+    },
+  ],
 })
 export class QuestionsModule {}

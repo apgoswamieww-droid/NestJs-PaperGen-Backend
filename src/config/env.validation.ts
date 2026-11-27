@@ -1,5 +1,6 @@
 const NODE_ENVS = ['development', 'production', 'test'] as const;
 const COOKIE_SAME_SITES = ['lax', 'strict', 'none'] as const;
+const TRANSLATION_PROVIDERS = ['free_llm_router', 'none'] as const;
 
 const API_PREFIX_PATTERN = /^[a-z0-9][a-z0-9/-]*$/i;
 const TTL_PATTERN = /^\d+[smhd]$/;
@@ -7,6 +8,7 @@ const MIN_SECRET_LENGTH = 32;
 
 export type NodeEnv = (typeof NODE_ENVS)[number];
 export type CookieSameSite = (typeof COOKIE_SAME_SITES)[number];
+export type TranslationProviderName = (typeof TRANSLATION_PROVIDERS)[number];
 
 export class ConfigValidationError extends Error {
   constructor(message: string) {
@@ -186,6 +188,33 @@ export function validateEnv(
   ) {
     throw new ConfigValidationError('TRUST_PROXY must be "true" or "false"');
   }
+
+  const translationProvider = config['TRANSLATION_PROVIDER'];
+
+  if (
+    translationProvider !== undefined &&
+    translationProvider !== '' &&
+    (typeof translationProvider !== 'string' ||
+      !TRANSLATION_PROVIDERS.includes(
+        translationProvider.trim() as TranslationProviderName,
+      ))
+  ) {
+    throw new ConfigValidationError(
+      `TRANSLATION_PROVIDER must be one of: ${TRANSLATION_PROVIDERS.join(', ')}`,
+    );
+  }
+
+  const llmRouterUrl = config['LLM_ROUTER_BASE_URL'];
+
+  if (llmRouterUrl !== undefined && llmRouterUrl !== '') {
+    if (typeof llmRouterUrl !== 'string' || !isHttpUrl(llmRouterUrl)) {
+      throw new ConfigValidationError(
+        'LLM_ROUTER_BASE_URL must be an absolute http(s) URL (e.g. http://localhost:3001/v1)',
+      );
+    }
+  }
+
+  validateInt(config, 'LLM_ROUTER_TIMEOUT_MS', { min: 1000, max: 180_000 });
 
   return config;
 }

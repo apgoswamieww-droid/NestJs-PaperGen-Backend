@@ -8,6 +8,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Types, type Model, type QueryFilter } from 'mongoose';
 import type { AuthIdentity } from '../../auth/auth.types.js';
 import { Medium, type MediumDocument } from '../../schemas/medium.schema.js';
+import { inferMediumCode } from '../shared/bilingual.utils.js';
 import type { CreateMediumDto } from './dto/create-medium.dto.js';
 import type { ListMediumsQueryDto } from './dto/list-mediums-query.dto.js';
 import type { UpdateMediumDto } from './dto/update-medium.dto.js';
@@ -80,6 +81,7 @@ export class MediumsService {
       tenantId,
       name: dto.name,
       nameKey,
+      code: inferMediumCode(dto.name, dto.code),
       status: dto.status ?? 'active',
       deletedAt: null,
     });
@@ -102,6 +104,10 @@ export class MediumsService {
       await this.ensureNameAvailable(tenantId, nameKey, medium._id);
       updates['name'] = dto.name;
       updates['nameKey'] = nameKey;
+    }
+
+    if (dto.code !== undefined) {
+      updates['code'] = dto.code;
     }
 
     if (dto.status !== undefined) {
@@ -256,6 +262,7 @@ export class MediumsService {
     return {
       id: medium._id.toString(),
       name: medium.name,
+      code: medium.code ?? null,
       status: medium.status,
       createdAt: (createdAt ?? new Date()).toISOString(),
       updatedAt: (updatedAt ?? createdAt ?? new Date()).toISOString(),

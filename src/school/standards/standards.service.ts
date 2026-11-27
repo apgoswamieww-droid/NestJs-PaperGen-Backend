@@ -101,6 +101,7 @@ export class StandardsService {
       name: dto.name,
       nameKey,
       order: dto.order,
+      equivalenceKey: dto.equivalenceKey ?? null,
       status: dto.status ?? 'active',
       deletedAt: null,
     });
@@ -138,6 +139,10 @@ export class StandardsService {
 
     if (dto.order !== undefined) {
       updates['order'] = dto.order;
+    }
+
+    if (dto.equivalenceKey !== undefined) {
+      updates['equivalenceKey'] = dto.equivalenceKey;
     }
 
     if (dto.status !== undefined) {
@@ -350,6 +355,7 @@ export class StandardsService {
       mediumId: standard.mediumId.toString(),
       mediumName: mediumName ?? 'Unknown',
       order: standard.order,
+      equivalenceKey: standard.equivalenceKey ?? null,
       status: standard.status,
       createdAt: (createdAt ?? new Date()).toISOString(),
       updatedAt: (updatedAt ?? createdAt ?? new Date()).toISOString(),
