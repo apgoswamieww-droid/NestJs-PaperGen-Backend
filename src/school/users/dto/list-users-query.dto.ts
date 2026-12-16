@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
 import {
   IsIn,
   IsInt,
+  IsMongoId,
   IsString,
   Matches,
   MaxLength,
@@ -43,6 +44,20 @@ export class ListUsersQueryDto {
   )
   @IsIn(ACCOUNT_STATUSES)
   status?: AccountStatus | '';
+
+  @ValidateIf(
+    (dto: ListUsersQueryDto) =>
+      dto.mediumId !== undefined && dto.mediumId !== '',
+  )
+  @IsMongoId({ message: 'mediumId is not valid.' })
+  mediumId?: string;
+
+  @ValidateIf(
+    (dto: ListUsersQueryDto) =>
+      dto.standardId !== undefined && dto.standardId !== '',
+  )
+  @IsMongoId({ message: 'standardId is not valid.' })
+  standardId?: string;
 
   @IsInt()
   @Min(1)

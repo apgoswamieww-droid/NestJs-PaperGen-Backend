@@ -79,6 +79,9 @@ export class StudentProfile {
 
   @Prop({ type: Types.ObjectId, ref: Standard.name, default: null })
   standardId: Types.ObjectId | null;
+
+  @Prop({ type: String, default: '' })
+  profilePicture: string;
 }
 
 export const StudentProfileSchema =

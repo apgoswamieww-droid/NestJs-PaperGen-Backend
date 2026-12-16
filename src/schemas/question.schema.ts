@@ -15,10 +15,13 @@ export const TRANSLATION_STATUSES = [
   'ai_draft',
   'verified',
 ] as const;
+export const QUESTION_GENERATION_SOURCES = ['manual', 'ai_generated'] as const;
 
 export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
 export type QuestionLanguage = (typeof QUESTION_LANGUAGES)[number];
 export type TranslationStatus = (typeof TRANSLATION_STATUSES)[number];
+export type QuestionGenerationSource =
+  (typeof QUESTION_GENERATION_SOURCES)[number];
 export type QuestionDocument = HydratedDocument<Question>;
 
 @Schema({ _id: false })
@@ -119,6 +122,18 @@ export class Question {
     default: 'original',
   })
   translationStatus: TranslationStatus;
+
+  @Prop({
+    type: String,
+    required: true,
+    enum: QUESTION_GENERATION_SOURCES,
+    default: 'manual',
+    index: true,
+  })
+  generationSource: QuestionGenerationSource;
+
+  @Prop({ type: Types.ObjectId, default: null, index: true })
+  aiBatchId: Types.ObjectId | null;
 
   @Prop({ type: Types.ObjectId, ref: User.name, default: null })
   createdBy: Types.ObjectId | null;

@@ -1,6 +1,12 @@
 const NODE_ENVS = ['development', 'production', 'test'] as const;
 const COOKIE_SAME_SITES = ['lax', 'strict', 'none'] as const;
 const TRANSLATION_PROVIDERS = ['free_llm_router', 'none'] as const;
+const STORAGE_DRIVERS = ['local', 's3'] as const;
+const RAG_EMBEDDING_PROVIDERS = [
+  'auto',
+  'local_transformers',
+  'lexical_only',
+] as const;
 
 const API_PREFIX_PATTERN = /^[a-z0-9][a-z0-9/-]*$/i;
 const TTL_PATTERN = /^\d+[smhd]$/;
@@ -215,6 +221,45 @@ export function validateEnv(
   }
 
   validateInt(config, 'LLM_ROUTER_TIMEOUT_MS', { min: 1000, max: 180_000 });
+  validateInt(config, 'LLM_ROUTER_GENERATION_TIMEOUT_MS', {
+    min: 1000,
+    max: 300_000,
+  });
+
+  const storageDriver = config['STORAGE_DRIVER'];
+
+  if (
+    storageDriver !== undefined &&
+    storageDriver !== '' &&
+    (typeof storageDriver !== 'string' ||
+      !(STORAGE_DRIVERS as readonly string[]).includes(storageDriver.trim()))
+  ) {
+    throw new ConfigValidationError(
+      `STORAGE_DRIVER must be one of: ${STORAGE_DRIVERS.join(', ')}`,
+    );
+  }
+
+  validateInt(config, 'STORAGE_MAX_FILE_MB', { min: 1, max: 500 });
+
+  const ragProvider = config['RAG_EMBEDDING_PROVIDER'];
+
+  if (
+    ragProvider !== undefined &&
+    ragProvider !== '' &&
+    (typeof ragProvider !== 'string' ||
+      !(RAG_EMBEDDING_PROVIDERS as readonly string[]).includes(
+        ragProvider.trim(),
+      ))
+  ) {
+    throw new ConfigValidationError(
+      `RAG_EMBEDDING_PROVIDER must be one of: ${RAG_EMBEDDING_PROVIDERS.join(', ')}`,
+    );
+  }
+
+  validateInt(config, 'RAG_OCR_MAX_PAGES', { min: 1, max: 1000 });
+  validateInt(config, 'RAG_CHUNK_TARGET_CHARS', { min: 400, max: 6000 });
+  validateInt(config, 'RAG_CHUNK_OVERLAP_CHARS', { min: 0, max: 1500 });
+  validateInt(config, 'AUTO_MCQ_POLL_MS', { min: 10_000, max: 3_600_000 });
 
   return config;
 }

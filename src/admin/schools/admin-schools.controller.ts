@@ -15,6 +15,16 @@ import { requestMeta } from '../../auth/auth.types.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
 import { AdminJwtGuard } from '../../auth/guards/admin-jwt.guard.js';
 import { RolesGuard } from '../../auth/guards/roles.guard.js';
+import { StorageAdapterService } from '../../storage/storage-adapter.service.js';
+import type {
+  StorageConnectionTestResult,
+  TenantStorageSettingsView,
+} from '../../storage/storage.types.js';
+import {
+  TestTenantStorageDto,
+  UpdateTenantStorageDto,
+} from '../../textbooks/dto/textbooks.dto.js';
+import { Types } from 'mongoose';
 import { AdminSchoolsService } from './admin-schools.service.js';
 import { MasterSeedService } from './master-seed.service.js';
 import type {
@@ -37,6 +47,7 @@ export class AdminSchoolsController {
   constructor(
     private readonly adminSchoolsService: AdminSchoolsService,
     private readonly masterSeedService: MasterSeedService,
+    private readonly storage: StorageAdapterService,
   ) {}
 
   @Get()
@@ -106,5 +117,32 @@ export class AdminSchoolsController {
     @Body() dto: UpdateSchoolStatusDto,
   ): Promise<AdminSchoolSummary> {
     return this.adminSchoolsService.updateStatus(id, dto.status);
+  }
+
+  @Get(':id/storage')
+  getStorage(@Param('id') id: string): Promise<TenantStorageSettingsView> {
+    return this.storage.getTenantStorageView(new Types.ObjectId(id));
+  }
+
+  @Patch(':id/storage')
+  updateStorage(
+    @Param('id') id: string,
+    @Body() dto: UpdateTenantStorageDto,
+  ): Promise<TenantStorageSettingsView> {
+    return this.storage.updateTenantStorageConfig(new Types.ObjectId(id), dto);
+  }
+
+  @Post(':id/storage/test')
+  @HttpCode(HttpStatus.OK)
+  async testStorage(
+    @Param('id') id: string,
+    @Body() dto: TestTenantStorageDto,
+  ): Promise<StorageConnectionTestResult> {
+    const creds = await this.storage.resolveTenantRawCredentials(
+      new Types.ObjectId(id),
+      dto,
+    );
+
+    return this.storage.testConnection(creds);
   }
 }

@@ -110,7 +110,10 @@ export class AuthService {
       throw invalidSession();
     }
 
-    const tenant = await this.tenantModel.findById(user.tenantId).exec();
+    const tenant = await this.tenantModel
+      .findById(user.tenantId)
+      .select('+logo')
+      .exec();
     const permissions = await this.rolePermissions.permissionsForRole(
       user.tenantId,
       user.role,
@@ -235,7 +238,10 @@ export class AuthService {
       throw invalidSession();
     }
 
-    const tenant = await this.tenantModel.findById(user.tenantId).exec();
+    const tenant = await this.tenantModel
+      .findById(user.tenantId)
+      .select('+logo')
+      .exec();
 
     if (tenant?.status === 'suspended') {
       throw invalidSession();
@@ -355,7 +361,10 @@ export class AuthService {
       throw invalidSession();
     }
 
-    const tenant = await this.tenantModel.findById(user.tenantId).exec();
+    const tenant = await this.tenantModel
+      .findById(user.tenantId)
+      .select('+logo')
+      .exec();
     const permissions = await this.rolePermissions.permissionsForRole(
       user.tenantId,
       user.role,
@@ -399,7 +408,10 @@ export class AuthService {
       throw new ForbiddenException('This account has been suspended.');
     }
 
-    const tenant = await this.tenantModel.findById(user.tenantId).exec();
+    const tenant = await this.tenantModel
+      .findById(user.tenantId)
+      .select('+logo')
+      .exec();
 
     if (tenant?.status === 'suspended') {
       throw new ForbiddenException('This school account has been suspended.');
@@ -587,7 +599,10 @@ export class AuthService {
       return null;
     }
 
-    const tenant = await this.tenantModel.findById(user.tenantId).exec();
+    const tenant = await this.tenantModel
+      .findById(user.tenantId)
+      .select('+logo')
+      .exec();
 
     if (tenant?.status === 'suspended') {
       return null;
@@ -618,6 +633,8 @@ function toSessionUser(
     role: user.role,
     tenantId: user.tenantId.toString(),
     tenantName: tenant?.name,
+    brandColor: tenant?.brandColor || '#73113a',
+    ...(tenant?.logo ? { tenantLogo: tenant.logo } : {}),
     permissions,
     passwordExpired,
   };

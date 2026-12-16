@@ -136,4 +136,17 @@ export class StudentProfileDto {
   @ArrayMaxSize(50)
   @IsMongoId({ each: true, message: 'subjectIds contains an invalid subject.' })
   subjectIds?: string[];
+
+  @ValidateIf(
+    (dto: StudentProfileDto) =>
+      dto.profilePicture !== undefined && dto.profilePicture !== '',
+  )
+  @IsString()
+  @MaxLength(1_500_000, {
+    message: 'profilePicture must be 1 MB or smaller.',
+  })
+  @Matches(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, {
+    message: 'profilePicture must be a valid PNG, JPEG or WebP image.',
+  })
+  profilePicture?: string;
 }

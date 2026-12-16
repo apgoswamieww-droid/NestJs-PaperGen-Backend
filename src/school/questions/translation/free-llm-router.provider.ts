@@ -1,20 +1,14 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import type { QuestionLanguage } from '../../../schemas/question.schema.js';
+import {
+  extractJsonSlice,
+  LlmRouterService,
+} from '../../shared/llm-router.service.js';
 import type {
   TranslationProvider,
   TranslationProviderOutput,
   TranslationProviderRequest,
 } from './translation.types.js';
-
-interface ChatCompletionsResponse {
-  model?: string;
-  choices?: Array<{
-    message?: {
-      content?: string | null;
-    };
-  }>;
-}
 
 const LANGUAGE_LABEL: Record<QuestionLanguage, string> = {
   en: 'English',
@@ -25,40 +19,12 @@ const LANGUAGE_LABEL: Record<QuestionLanguage, string> = {
 export class FreeLlmRouterProvider implements TranslationProvider {
   readonly id = 'free_llm_router';
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(private readonly llmRouter: LlmRouterService) {}
 
   async translateQuestion(
     input: TranslationProviderRequest,
   ): Promise<TranslationProviderOutput> {
-    const provider =
-      this.configService.get<string>('translation.provider') ??
-      'free_llm_router';
-
-    if (provider === 'none') {
-      throw new ServiceUnavailableException(
-        'Automatic translation is disabled. Please enter the second language manually.',
-      );
-    }
-
-    const baseUrl =
-      this.configService.get<string>('translation.baseUrl') ??
-      'http://localhost:3001/v1';
-    const apiKey = this.configService.get<string>('translation.apiKey') ?? '';
-    const model = this.configService.get<string>('translation.model') ?? 'auto';
-    const timeoutMs =
-      this.configService.get<number>('translation.timeoutMs') ?? 45_000;
-
-    const endpoint = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-
-    if (apiKey !== '') {
-      headers['Authorization'] = `Bearer ${apiKey}`;
-    }
-
-    const payload = {
-      model,
+    const completion = await this.llmRouter.chatCompletion({
       temperature: 0.2,
       messages: [
         {
@@ -81,50 +47,20 @@ export class FreeLlmRouterProvider implements TranslationProvider {
           }),
         },
       ],
-    };
+    });
 
-    let response: Response;
-
-    try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (error: unknown) {
-      const reason =
-        error instanceof Error ? error.message : 'connection failed';
-
-      throw new ServiceUnavailableException(
-        `FreeLLMAPI local router could not be reached (${reason}). Verify it is running at ${baseUrl}.`,
-      );
-    }
-
-    if (!response.ok) {
-      throw new ServiceUnavailableException(
-        `FreeLLMAPI router returned status ${response.status}. Check LLM_ROUTER_API_KEY and model configuration.`,
-      );
-    }
-
-    const data = (await response.json()) as ChatCompletionsResponse;
-    const rawContent = data.choices?.[0]?.message?.content;
-
-    if (typeof rawContent !== 'string' || rawContent.trim() === '') {
-      throw new ServiceUnavailableException(
-        'FreeLLMAPI router returned an empty translation response.',
-      );
-    }
-
-    const parsed = parseTranslatedJson(rawContent, input.maskedOptions.length);
+    const parsed = parseTranslatedJson(
+      completion.content,
+      input.maskedOptions.length,
+    );
 
     return {
       text: parsed.text,
       options: parsed.options,
       answer: parsed.answer,
       explanation: parsed.explanation,
-      provider: this.id,
-      model: data.model?.trim() || model,
+      provider: completion.provider,
+      model: completion.model,
     };
   }
 }
@@ -153,13 +89,7 @@ function parseTranslatedJson(
   answer: string;
   explanation: string;
 } {
-  const cleaned = stripCodeFence(raw);
-  const jsonStart = cleaned.indexOf('{');
-  const jsonEnd = cleaned.lastIndexOf('}');
-  const slice =
-    jsonStart >= 0 && jsonEnd > jsonStart
-      ? cleaned.slice(jsonStart, jsonEnd + 1)
-      : cleaned;
+  const slice = extractJsonSlice(raw);
 
   let parsed: unknown;
 
@@ -211,17 +141,4 @@ function parseTranslatedJson(
         ? record['explanation'].trim()
         : '',
   };
-}
-
-function stripCodeFence(value: string): string {
-  const trimmed = value.trim();
-
-  if (trimmed.startsWith('```')) {
-    return trimmed
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/```$/i, '')
-      .trim();
-  }
-
-  return trimmed;
 }

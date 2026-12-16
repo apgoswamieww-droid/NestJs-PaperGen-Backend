@@ -30,6 +30,7 @@ import {
 } from '../../schemas/user.schema.js';
 import type { CreateUserDto } from './dto/create-user.dto.js';
 import type { ListUsersQueryDto } from './dto/list-users-query.dto.js';
+import type { UpdateStudentSubjectsDto } from './dto/update-student-subjects.dto.js';
 import type { UpdateUserDto } from './dto/update-user.dto.js';
 import {
   buildStudentProfile,
@@ -91,6 +92,16 @@ export class SchoolUsersService {
 
     if (query.status) {
       filter.status = query.status;
+    }
+
+    if (query.mediumId) {
+      filter['studentProfile.mediumId'] = new Types.ObjectId(query.mediumId);
+    }
+
+    if (query.standardId) {
+      filter['studentProfile.standardId'] = new Types.ObjectId(
+        query.standardId,
+      );
     }
 
     const sort: Record<string, 1 | -1> = {
@@ -303,6 +314,90 @@ export class SchoolUsersService {
     }
 
     this.rolePermissions.invalidateUser(user._id.toString());
+
+    return this.toRecord(updated);
+  }
+
+  async updateStudentSubjects(
+    auth: AuthIdentity,
+    id: string,
+    dto: UpdateStudentSubjectsDto,
+  ): Promise<SchoolUserRecord> {
+    const { tenantId } = this.scope(auth);
+    const user = await this.findUser(tenantId, id);
+
+    if (user.role !== 'student') {
+      throw new BadRequestException(
+        'Subjects can only be assigned to student accounts.',
+      );
+    }
+
+    const scope = await loadStudentProfileScope(
+      tenantId,
+      this.subjectModel,
+      this.mediumModel,
+      this.standardModel,
+    );
+
+    const uniqueSubjectIds: Types.ObjectId[] = [];
+    const seen = new Set<string>();
+
+    for (const rawId of dto.subjectIds) {
+      if (!scope.subjectIds.has(rawId)) {
+        throw new BadRequestException(
+          'subjectIds contains an invalid subject.',
+        );
+      }
+
+      if (!seen.has(rawId)) {
+        seen.add(rawId);
+        uniqueSubjectIds.push(new Types.ObjectId(rawId));
+      }
+    }
+
+    if (dto.mediumId && !scope.mediumIds.has(dto.mediumId)) {
+      throw new BadRequestException('mediumId is not a valid medium.');
+    }
+
+    if (dto.standardId && !scope.standardIds.has(dto.standardId)) {
+      throw new BadRequestException('standardId is not a valid standard.');
+    }
+
+    const updateFields: Record<string, unknown> = user.studentProfile
+      ? {
+          'studentProfile.subjectIds': uniqueSubjectIds,
+          ...(!user.studentProfile.mediumId && dto.mediumId
+            ? { 'studentProfile.mediumId': new Types.ObjectId(dto.mediumId) }
+            : {}),
+          ...(!user.studentProfile.standardId && dto.standardId
+            ? {
+                'studentProfile.standardId': new Types.ObjectId(dto.standardId),
+              }
+            : {}),
+        }
+      : {
+          studentProfile: {
+            subjectIds: uniqueSubjectIds,
+            ...(dto.mediumId
+              ? { mediumId: new Types.ObjectId(dto.mediumId) }
+              : {}),
+            ...(dto.standardId
+              ? { standardId: new Types.ObjectId(dto.standardId) }
+              : {}),
+          },
+        };
+
+    const updated = await this.userModel
+      .findByIdAndUpdate(
+        user._id,
+        { $set: updateFields },
+        { returnDocument: 'after', runValidators: true },
+      )
+      .exec();
+
+    if (!updated) {
+      throw new NotFoundException('User not found.');
+    }
 
     return this.toRecord(updated);
   }

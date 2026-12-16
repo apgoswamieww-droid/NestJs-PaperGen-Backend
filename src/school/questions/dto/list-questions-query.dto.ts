@@ -10,8 +10,10 @@ import {
   ValidateIf,
 } from 'class-validator';
 import {
+  QUESTION_GENERATION_SOURCES,
   QUESTION_LANGUAGES,
   QUESTION_STATUSES,
+  type QuestionGenerationSource,
   type QuestionLanguage,
   type QuestionStatus,
 } from '../../../schemas/question.schema.js';
@@ -122,6 +124,14 @@ export class ListQuestionsQueryDto {
   )
   @IsIn(TRANSLATION_STATE_FILTERS)
   translationState?: TranslationStateFilter | '';
+
+  @Transform(trimmed)
+  @ValidateIf(
+    (dto: ListQuestionsQueryDto) =>
+      dto.generationSource !== undefined && dto.generationSource !== '',
+  )
+  @IsIn(QUESTION_GENERATION_SOURCES)
+  generationSource?: QuestionGenerationSource | '';
 
   @Transform(
     ({ value }: { value: unknown }) =>

@@ -16,6 +16,9 @@ import type { StudentProfileRecord } from './school-users.types.js';
 const MOBILE_PATTERN = /^[6-9]\d{9}$/;
 const AADHAAR_PATTERN = /^\d{12}$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const PHOTO_PATTERN =
+  /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const MAX_PHOTO_LENGTH = 1_500_000;
 
 export interface StudentProfileInput {
   surname?: string;
@@ -36,6 +39,7 @@ export interface StudentProfileInput {
   aadhaarNumber?: string;
   mediumId?: string;
   standardId?: string;
+  profilePicture?: string;
 }
 
 export interface StudentProfileReferenceScope {
@@ -63,6 +67,7 @@ export interface StudentProfileDocumentValue {
   aadhaarNumber?: string;
   mediumId?: Types.ObjectId;
   standardId?: Types.ObjectId;
+  profilePicture?: string;
 }
 
 export interface StudentProfileBuildResult {
@@ -249,6 +254,18 @@ export function buildStudentProfile(
     ];
   }
 
+  const photo = input.profilePicture?.trim() ?? '';
+
+  if (photo !== '') {
+    if (photo.length > MAX_PHOTO_LENGTH) {
+      errors.push('profilePicture must be 1 MB or smaller.');
+    } else if (!PHOTO_PATTERN.test(photo)) {
+      errors.push('profilePicture must be a valid PNG, JPEG or WebP image.');
+    } else {
+      value.profilePicture = photo;
+    }
+  }
+
   return { value, errors };
 }
 
@@ -280,5 +297,6 @@ export function toStudentProfileRecord(
     aadhaarNumber: profile.aadhaarNumber ?? '',
     mediumId: profile.mediumId ? String(profile.mediumId) : null,
     standardId: profile.standardId ? String(profile.standardId) : null,
+    profilePicture: profile.profilePicture ?? '',
   };
 }

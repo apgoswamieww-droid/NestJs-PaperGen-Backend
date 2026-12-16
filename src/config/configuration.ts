@@ -60,6 +60,45 @@ export const translationConfig = registerAs('translation', () => ({
   apiKey: (process.env['LLM_ROUTER_API_KEY'] ?? '').trim(),
   model: (process.env['LLM_ROUTER_MODEL'] ?? 'auto').trim() || 'auto',
   timeoutMs: Number(process.env['LLM_ROUTER_TIMEOUT_MS'] ?? 45_000),
+  generationTimeoutMs: Number(
+    process.env['LLM_ROUTER_GENERATION_TIMEOUT_MS'] ?? 90_000,
+  ),
+}));
+
+export const storageConfig = registerAs('storage', () => ({
+  driver: (process.env['STORAGE_DRIVER'] ?? 'local').trim() as 'local' | 's3',
+  localDir: (process.env['STORAGE_LOCAL_DIR'] ?? 'uploads/textbooks').trim(),
+  maxFileMb: Number(process.env['STORAGE_MAX_FILE_MB'] ?? 300),
+  encryptionSecret:
+    (process.env['STORAGE_ENCRYPTION_KEY'] ?? '').trim() ||
+    (process.env['JWT_APP_ACCESS_SECRET'] ?? ''),
+  s3Endpoint: (process.env['S3_ENDPOINT'] ?? '').trim(),
+  s3Region: (process.env['S3_REGION'] ?? 'auto').trim() || 'auto',
+  s3Bucket: (process.env['S3_BUCKET'] ?? '').trim(),
+  s3AccessKeyId: (process.env['S3_ACCESS_KEY_ID'] ?? '').trim(),
+  s3SecretAccessKey: (process.env['S3_SECRET_ACCESS_KEY'] ?? '').trim(),
+  s3ForcePathStyle: (process.env['S3_FORCE_PATH_STYLE'] ?? 'true') !== 'false',
+}));
+
+export const ragConfig = registerAs('rag', () => ({
+  embeddingProvider: (
+    process.env['RAG_EMBEDDING_PROVIDER'] ??
+    (process.env['NODE_ENV'] === 'test' ? 'lexical_only' : 'auto')
+  ).trim(),
+  embeddingModel: (
+    process.env['RAG_EMBEDDING_MODEL'] ??
+    'Xenova/paraphrase-multilingual-MiniLM-L12-v2'
+  ).trim(),
+  ocrMaxPages: Number(process.env['RAG_OCR_MAX_PAGES'] ?? 300),
+  chunkTargetChars: Number(process.env['RAG_CHUNK_TARGET_CHARS'] ?? 1800),
+  chunkOverlapChars: Number(process.env['RAG_CHUNK_OVERLAP_CHARS'] ?? 240),
+}));
+
+export const autoMcqConfig = registerAs('autoMcq', () => ({
+  enabled:
+    process.env['NODE_ENV'] !== 'test' &&
+    (process.env['AUTO_MCQ_SCHEDULER_ENABLED'] ?? 'true') !== 'false',
+  pollMs: Number(process.env['AUTO_MCQ_POLL_MS'] ?? 300_000),
 }));
 
 export type AppConfig = ReturnType<typeof appConfig>;
@@ -67,3 +106,6 @@ export type DatabaseConfig = ReturnType<typeof databaseConfig>;
 export type AuthConfig = ReturnType<typeof authConfig>;
 export type MailConfig = ReturnType<typeof mailConfig>;
 export type TranslationConfig = ReturnType<typeof translationConfig>;
+export type StorageConfig = ReturnType<typeof storageConfig>;
+export type RagConfig = ReturnType<typeof ragConfig>;
+export type AutoMcqEnvConfig = ReturnType<typeof autoMcqConfig>;

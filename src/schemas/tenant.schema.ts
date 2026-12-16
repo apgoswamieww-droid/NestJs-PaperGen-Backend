@@ -10,12 +10,66 @@ import {
 export const TENANT_STATUSES = ['active', 'suspended'] as const;
 export const TENANT_TYPES = ['school', 'institute'] as const;
 export const TENANT_BOARDS = ['cbse', 'icse', 'state', 'ib', 'other'] as const;
+export const TENANT_STORAGE_MODES = ['platform_default', 's3_custom'] as const;
+export const S3_PROVIDER_PRESETS = [
+  'backblaze_b2',
+  'cloudflare_r2',
+  's3_other',
+] as const;
 
 export type TenantStatus = (typeof TENANT_STATUSES)[number];
 export type TenantType = (typeof TENANT_TYPES)[number];
 export type TenantBoard = (typeof TENANT_BOARDS)[number];
+export type TenantStorageMode = (typeof TENANT_STORAGE_MODES)[number];
+export type S3ProviderPreset = (typeof S3_PROVIDER_PRESETS)[number];
 
 export type TenantDocument = HydratedDocument<Tenant>;
+
+@Schema({ _id: false })
+export class TenantStorageConfig {
+  @Prop({
+    type: String,
+    required: true,
+    enum: TENANT_STORAGE_MODES,
+    default: 'platform_default',
+  })
+  provider: TenantStorageMode;
+
+  @Prop({
+    type: String,
+    required: true,
+    enum: S3_PROVIDER_PRESETS,
+    default: 'backblaze_b2',
+  })
+  s3ProviderLabel: S3ProviderPreset;
+
+  @Prop({ type: String, trim: true, default: '' })
+  endpoint: string;
+
+  @Prop({ type: String, trim: true, default: 'auto' })
+  region: string;
+
+  @Prop({ type: String, trim: true, default: '' })
+  bucket: string;
+
+  @Prop({ type: String, trim: true, default: '' })
+  accessKeyId: string;
+
+  @Prop({ type: String, default: '', select: false })
+  secretAccessKeyEncrypted: string;
+
+  @Prop({ type: String, trim: true, default: '' })
+  prefix: string;
+
+  @Prop({ type: Boolean, default: true })
+  forcePathStyle: boolean;
+
+  @Prop({ type: Date, default: null })
+  updatedAt: Date | null;
+}
+
+export const TenantStorageConfigSchema =
+  SchemaFactory.createForClass(TenantStorageConfig);
 
 @Schema({ timestamps: true, collection: 'tenants' })
 export class Tenant {
@@ -129,6 +183,9 @@ export class Tenant {
 
   @Prop({ type: String, trim: true, default: 'Asia/Kolkata' })
   timezone: string;
+
+  @Prop({ type: TenantStorageConfigSchema, default: null })
+  storageConfig: TenantStorageConfig | null;
 }
 
 export const TenantSchema = SchemaFactory.createForClass(Tenant);

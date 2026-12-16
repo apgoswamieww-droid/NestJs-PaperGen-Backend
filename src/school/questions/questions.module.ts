@@ -54,5 +54,10 @@ import { TRANSLATION_PROVIDER } from './translation/translation.types.js';
       useExisting: FreeLlmRouterProvider,
     },
   ],
+  exports: [
+    QuestionsService,
+    CrossMediumMapperService,
+    QuestionTranslationService,
+  ],
 })
 export class QuestionsModule {}

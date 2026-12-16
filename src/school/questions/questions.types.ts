@@ -1,4 +1,5 @@
 import type {
+  QuestionGenerationSource,
   QuestionLanguage,
   QuestionStatus,
   TranslationStatus,
@@ -28,6 +29,7 @@ export interface QuestionListItem {
   translationGroupId: string | null;
   translatedFromId: string | null;
   translationStatus: TranslationStatus;
+  generationSource: QuestionGenerationSource;
   linkedTranslations: LinkedTranslationSummary[];
   chapterId: string;
   chapterName: string;
@@ -58,6 +60,7 @@ export interface QuestionRecord extends QuestionListItem {
   explanation: string;
   source: string;
   tags: string[];
+  aiBatchId: string | null;
   createdBy: string | null;
   createdByName: string | null;
   updatedBy: string | null;

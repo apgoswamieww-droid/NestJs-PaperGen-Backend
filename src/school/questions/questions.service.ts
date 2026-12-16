@@ -16,6 +16,7 @@ import { QuestionType } from '../../schemas/question-type.schema.js';
 import {
   Question,
   type QuestionDocument,
+  type QuestionGenerationSource,
   type QuestionLanguage,
   type QuestionOption,
   type QuestionStatus,
@@ -102,6 +103,12 @@ interface ResolvedReferences {
   bloomLevelId: Types.ObjectId | null;
 }
 
+export interface QuestionProvenanceOptions {
+  generationSource?: QuestionGenerationSource;
+  aiBatchId?: Types.ObjectId | null;
+  primaryTranslationStatus?: TranslationStatus;
+}
+
 @Injectable()
 export class QuestionsService {
   constructor(
@@ -146,6 +153,10 @@ export class QuestionsService {
 
     if (query.language) {
       filter.language = query.language;
+    }
+
+    if (query.generationSource) {
+      filter.generationSource = query.generationSource;
     }
 
     if (query.translationState && query.translationState !== 'all') {
@@ -286,6 +297,7 @@ export class QuestionsService {
   async create(
     auth: AuthIdentity,
     dto: CreateQuestionDto,
+    provenance?: QuestionProvenanceOptions,
   ): Promise<QuestionRecord> {
     const tenantId = this.tenantScope(auth);
     const refs = await this.resolveWriteReferences(tenantId, dto);
@@ -317,7 +329,9 @@ export class QuestionsService {
       language,
       translationGroupId: null,
       translatedFromId: null,
-      translationStatus: 'original',
+      translationStatus: provenance?.primaryTranslationStatus ?? 'original',
+      generationSource: provenance?.generationSource ?? 'manual',
+      aiBatchId: provenance?.aiBatchId ?? null,
       createdBy: actorId,
       updatedBy: actorId,
       deletedAt: null,
@@ -329,6 +343,7 @@ export class QuestionsService {
   async createBilingual(
     auth: AuthIdentity,
     dto: CreateBilingualQuestionDto,
+    provenance?: QuestionProvenanceOptions,
   ): Promise<BilingualQuestionResult> {
     const tenantId = this.tenantScope(auth);
     const actorId = this.actorId(auth);
@@ -390,7 +405,9 @@ export class QuestionsService {
       language: primaryLanguage,
       translationGroupId,
       translatedFromId: null,
-      translationStatus: 'original',
+      translationStatus: provenance?.primaryTranslationStatus ?? 'original',
+      generationSource: provenance?.generationSource ?? 'manual',
+      aiBatchId: provenance?.aiBatchId ?? null,
       createdBy: actorId,
       updatedBy: actorId,
       deletedAt: null,
@@ -410,6 +427,8 @@ export class QuestionsService {
       translationGroupId,
       translatedFromId: primary._id,
       translationStatus: dto.secondaryTranslationStatus ?? 'verified',
+      generationSource: provenance?.generationSource ?? 'manual',
+      aiBatchId: provenance?.aiBatchId ?? null,
       createdBy: actorId,
       updatedBy: actorId,
       deletedAt: null,
@@ -1326,6 +1345,7 @@ export class QuestionsService {
       explanation: question.explanation,
       source: question.source,
       tags: [...question.tags],
+      aiBatchId: question.aiBatchId?.toString() ?? null,
       createdBy: createdById,
       createdByName: createdById ? (userNames.get(createdById) ?? null) : null,
       updatedBy: updatedById,
@@ -1491,6 +1511,7 @@ export class QuestionsService {
       translationGroupId,
       translatedFromId: question.translatedFromId?.toString() ?? null,
       translationStatus: question.translationStatus ?? 'original',
+      generationSource: question.generationSource ?? 'manual',
       linkedTranslations,
       chapterId: question.chapterId.toString(),
       chapterName: chapter?.name ?? 'Unknown',

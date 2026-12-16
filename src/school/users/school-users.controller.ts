@@ -21,6 +21,7 @@ import { PermissionsGuard } from '../../auth/guards/permissions.guard.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { ImportStudentsDto } from './dto/import-students.dto.js';
 import { ListUsersQueryDto } from './dto/list-users-query.dto.js';
+import { UpdateStudentSubjectsDto } from './dto/update-student-subjects.dto.js';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { SchoolUsersService } from './school-users.service.js';
@@ -114,6 +115,17 @@ export class SchoolUsersController {
     @Body() dto: UpdateUserStatusDto,
   ): Promise<SchoolUserRecord> {
     return this.schoolUsersService.updateStatus(auth, id, dto.status);
+  }
+
+  @Patch(':id/subjects')
+  @RequirePermissions('users.manage')
+  @HttpCode(HttpStatus.OK)
+  updateSubjects(
+    @CurrentUser() auth: AuthIdentity,
+    @Param('id') id: string,
+    @Body() dto: UpdateStudentSubjectsDto,
+  ): Promise<SchoolUserRecord> {
+    return this.schoolUsersService.updateStudentSubjects(auth, id, dto);
   }
 
   @Post(':id/reset-password')

@@ -24,6 +24,7 @@ export interface StudentProfileRecord {
   aadhaarNumber: string;
   mediumId: string | null;
   standardId: string | null;
+  profilePicture: string;
 }
 
 export interface SchoolUserRecord {
