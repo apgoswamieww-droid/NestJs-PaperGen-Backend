@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+.cache
+uploads
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+*.log
+*.tsbuildinfo
+*.traineddata
+test
