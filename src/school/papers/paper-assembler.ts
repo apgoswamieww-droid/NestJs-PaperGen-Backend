@@ -20,16 +20,32 @@ export interface CandidateQuestionRecord {
   language: QuestionLanguage;
   translationGroupId: string | null;
   text: string;
-  options: Array<{ key: string; text: string; isCorrect: boolean }>;
+  options: Array<{
+    key: string;
+    text: string;
+    isCorrect: boolean;
+    figureUrl?: string | null;
+    figureSvg?: string | null;
+  }>;
   answer: string;
   explanation: string;
+  figureUrl?: string | null;
+  figureSvg?: string | null;
   pairedQuestion: {
     id: Types.ObjectId;
     language: QuestionLanguage;
     text: string;
-    options: Array<{ key: string; text: string; isCorrect: boolean }>;
+    options: Array<{
+      key: string;
+      text: string;
+      isCorrect: boolean;
+      figureUrl?: string | null;
+      figureSvg?: string | null;
+    }>;
     answer: string;
     explanation: string;
+    figureUrl?: string | null;
+    figureSvg?: string | null;
   } | null;
 }
 
@@ -155,6 +171,8 @@ function toSecondarySnapshot(
     options: paired.options.map((o) => ({ ...o })),
     answer: paired.answer,
     explanation: paired.explanation,
+    figureUrl: paired.figureUrl ?? null,
+    figureSvg: paired.figureSvg ?? null,
   };
 }
 
@@ -170,6 +188,8 @@ function toOrAlternativeSnapshot(
     options: alt.options.map((o) => ({ ...o })),
     answer: alt.answer,
     explanation: alt.explanation,
+    figureUrl: alt.figureUrl ?? null,
+    figureSvg: alt.figureSvg ?? null,
     secondary: toSecondarySnapshot(alt.pairedQuestion),
   };
 }
@@ -282,6 +302,8 @@ export function assemblePaperSections(
         options: main.options.map((o) => ({ ...o })),
         answer: main.answer,
         explanation: main.explanation,
+        figureUrl: main.figureUrl ?? null,
+        figureSvg: main.figureSvg ?? null,
         secondary: toSecondarySnapshot(main.pairedQuestion),
         orAlternative: alt ? toOrAlternativeSnapshot(alt) : null,
         optionsLayout: 'auto',
@@ -394,9 +416,13 @@ export function buildPaperItemFromCandidate(
       key: o.key,
       text: o.text,
       isCorrect: o.isCorrect,
+      figureUrl: o.figureUrl ?? null,
+      figureSvg: o.figureSvg ?? null,
     })),
     answer: replacement.answer,
     explanation: replacement.explanation,
+    figureUrl: replacement.figureUrl ?? null,
+    figureSvg: replacement.figureSvg ?? null,
     secondary: toSecondarySnapshot(replacement.pairedQuestion),
     orAlternative: existing.orAlternative,
     optionsLayout: 'auto',

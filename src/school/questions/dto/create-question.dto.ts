@@ -40,13 +40,25 @@ export class QuestionOptionDto {
   key?: string;
 
   @Transform(trimmed)
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(1000)
-  text: string;
+  text?: string;
 
   @IsBoolean()
   isCorrect: boolean;
+
+  @Transform(blankToUndefined)
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  figureUrl?: string | null;
+
+  @Transform(blankToUndefined)
+  @IsOptional()
+  @IsString()
+  @MaxLength(24000)
+  figureSvg?: string | null;
 }
 
 export class CreateQuestionDto {
@@ -117,4 +129,14 @@ export class CreateQuestionDto {
   @IsOptional()
   @IsIn(QUESTION_STATUSES)
   status?: QuestionStatus;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  figureUrl?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(24000)
+  figureSvg?: string | null;
 }

@@ -1,13 +1,19 @@
+import { sanitizeFigureSvg } from './figure-svg.sanitizer.js';
+
 export interface QuestionOptionInput {
   key?: string;
   text?: string;
   isCorrect?: boolean;
+  figureUrl?: string | null;
+  figureSvg?: string | null;
 }
 
 export interface QuestionOptionValue {
   key: string;
   text: string;
   isCorrect: boolean;
+  figureUrl?: string | null;
+  figureSvg?: string | null;
 }
 
 export interface QuestionOptionResult {
@@ -28,8 +34,10 @@ export function normalizeQuestionOptions(
     const key =
       option.key?.trim().toUpperCase() || String.fromCharCode(65 + index);
     const text = option.text?.trim() ?? '';
+    const figureUrl = normalizeFigureUrl(option.figureUrl);
+    const figureSvg = sanitizeFigureSvg(option.figureSvg);
 
-    if (!text) {
+    if (!text && !figureUrl && !figureSvg) {
       errors.push(`Option ${key} needs text.`);
     }
 
@@ -38,7 +46,13 @@ export function normalizeQuestionOptions(
     }
 
     keys.add(key);
-    value.push({ key, text, isCorrect: option.isCorrect === true });
+    value.push({
+      key,
+      text,
+      isCorrect: option.isCorrect === true,
+      ...(figureUrl ? { figureUrl } : {}),
+      ...(figureSvg ? { figureSvg } : {}),
+    });
   });
 
   if (value.length === 1) {
@@ -73,6 +87,26 @@ export function normalizeQuestionTags(input: readonly string[]): string[] {
   }
 
   return tags;
+}
+
+export function normalizeFigureUrl(
+  raw: string | null | undefined,
+): string | null {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+
+  const trimmed = raw.trim();
+
+  if (trimmed === '') {
+    return null;
+  }
+
+  if (trimmed.startsWith('/api/questions/figures/')) {
+    return trimmed;
+  }
+
+  return null;
 }
 
 export function hasQuestionAnswer(

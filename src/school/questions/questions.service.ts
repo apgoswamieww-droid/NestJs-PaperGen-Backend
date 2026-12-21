@@ -6,8 +6,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { randomUUID } from 'node:crypto';
 import { Types, type Model, type QueryFilter } from 'mongoose';
 import type { AuthIdentity } from '../../auth/auth.types.js';
+import { StorageAdapterService } from '../../storage/storage-adapter.service.js';
 import { BloomLevel } from '../../schemas/bloom-level.schema.js';
 import { Chapter } from '../../schemas/chapter.schema.js';
 import { DifficultyLevel } from '../../schemas/difficulty-level.schema.js';
@@ -42,10 +44,12 @@ import type {
 import type { UpdateQuestionDto } from './dto/update-question.dto.js';
 import {
   hasQuestionAnswer,
+  normalizeFigureUrl,
   normalizeQuestionOptions,
   normalizeQuestionTags,
   type QuestionOptionValue,
 } from './question-options.js';
+import { sanitizeFigureSvg } from './figure-svg.sanitizer.js';
 import type {
   BilingualQuestionResult,
   BulkTranslateQuestionsResult,
@@ -134,7 +138,85 @@ export class QuestionsService {
     private readonly userModel: Model<User>,
     private readonly translationService: QuestionTranslationService,
     private readonly crossMediumMapper: CrossMediumMapperService,
+    private readonly storageAdapter: StorageAdapterService,
   ) {}
+
+  async uploadFigure(
+    auth: AuthIdentity,
+    file:
+      { originalname?: string; mimetype?: string; buffer?: Buffer } | undefined,
+  ): Promise<{ figureUrl: string }> {
+    const tenantId = this.tenantScope(auth);
+
+    if (!file?.buffer || file.buffer.length === 0) {
+      throw new BadRequestException(
+        'Please select a diagram image or SVG file.',
+      );
+    }
+
+    const mime = (file.mimetype ?? '').toLowerCase();
+    const ext = resolveFigureExtension(mime, file.originalname ?? '');
+
+    if (!ext) {
+      throw new BadRequestException(
+        'Only PNG, JPG, WEBP, or SVG diagram files are supported.',
+      );
+    }
+
+    let payloadBuffer = file.buffer;
+
+    if (ext === 'svg') {
+      const sanitized = sanitizeFigureSvg(file.buffer.toString('utf8'));
+
+      if (!sanitized) {
+        throw new BadRequestException('Invalid or unsafe SVG diagram file.');
+      }
+
+      payloadBuffer = Buffer.from(sanitized, 'utf8');
+    }
+
+    const tenantStr = tenantId.toString();
+    const fileName = `${randomUUID()}.${ext}`;
+    const relativeKey = `figures/${tenantStr}/${fileName}`;
+    const contentType = ext === 'svg' ? 'image/svg+xml' : mimeForFigureExt(ext);
+
+    await this.storageAdapter.putObject(
+      tenantId,
+      relativeKey,
+      payloadBuffer,
+      contentType,
+    );
+
+    return {
+      figureUrl: `/api/questions/figures/${tenantStr}/${fileName}`,
+    };
+  }
+
+  async readFigure(
+    tenantIdStr: string,
+    fileName: string,
+  ): Promise<{ buffer: Buffer; contentType: string; isSvg: boolean }> {
+    if (
+      !Types.ObjectId.isValid(tenantIdStr) ||
+      !/^[0-9a-f-]{36}\.(png|jpg|jpeg|webp|svg)$/i.test(fileName)
+    ) {
+      throw new NotFoundException('Question diagram was not found.');
+    }
+
+    const tenantId = new Types.ObjectId(tenantIdStr);
+    const relativeKey = `figures/${tenantIdStr}/${fileName}`;
+    const result = await this.storageAdapter.readByRelativeKey(
+      tenantId,
+      relativeKey,
+    );
+    const ext = fileName.split('.').pop()?.toLowerCase() ?? 'png';
+
+    return {
+      buffer: result.buffer,
+      contentType: mimeForFigureExt(ext),
+      isSvg: ext === 'svg',
+    };
+  }
 
   async list(
     auth: AuthIdentity,
@@ -325,6 +407,8 @@ export class QuestionsService {
       explanation: dto.explanation?.trim() ?? '',
       source: dto.source?.trim() ?? '',
       tags: normalizeQuestionTags(dto.tags ?? []),
+      figureUrl: normalizeFigureUrl(dto.figureUrl),
+      figureSvg: sanitizeFigureSvg(dto.figureSvg),
       status,
       language,
       translationGroupId: null,
@@ -392,6 +476,13 @@ export class QuestionsService {
 
     const translationGroupId = new Types.ObjectId();
 
+    const primaryFigureUrl = normalizeFigureUrl(dto.primary.figureUrl);
+    const primaryFigureSvg = sanitizeFigureSvg(dto.primary.figureSvg);
+    const secondaryFigureUrl =
+      normalizeFigureUrl(dto.secondary.figureUrl) ?? primaryFigureUrl;
+    const secondaryFigureSvg =
+      sanitizeFigureSvg(dto.secondary.figureSvg) ?? primaryFigureSvg;
+
     const primary = await this.questionModel.create({
       tenantId,
       ...primaryRefs,
@@ -401,6 +492,8 @@ export class QuestionsService {
       explanation: dto.primary.explanation?.trim() ?? '',
       source: dto.primary.source?.trim() ?? '',
       tags: normalizeQuestionTags(dto.primary.tags ?? []),
+      figureUrl: primaryFigureUrl,
+      figureSvg: primaryFigureSvg,
       status: primaryStatus,
       language: primaryLanguage,
       translationGroupId,
@@ -422,6 +515,8 @@ export class QuestionsService {
       explanation: dto.secondary.explanation?.trim() ?? '',
       source: dto.secondary.source?.trim() ?? dto.primary.source?.trim() ?? '',
       tags: normalizeQuestionTags(dto.secondary.tags ?? dto.primary.tags ?? []),
+      figureUrl: secondaryFigureUrl,
+      figureSvg: secondaryFigureSvg,
       status: secondaryStatus,
       language: secondaryLanguage,
       translationGroupId,
@@ -591,6 +686,8 @@ export class QuestionsService {
       explanation: targetExplanation,
       source: source.source,
       tags: [...source.tags],
+      figureUrl: source.figureUrl ?? null,
+      figureSvg: source.figureSvg ?? null,
       status,
       language: targetLanguage,
       translationGroupId,
@@ -791,6 +888,14 @@ export class QuestionsService {
       updates['tags'] = normalizeQuestionTags(dto.tags);
     }
 
+    if (dto.figureUrl !== undefined) {
+      updates['figureUrl'] = normalizeFigureUrl(dto.figureUrl);
+    }
+
+    if (dto.figureSvg !== undefined) {
+      updates['figureSvg'] = sanitizeFigureSvg(dto.figureSvg);
+    }
+
     const status = dto.status ?? question.status;
     const answer = dto.answer !== undefined ? dto.answer : question.answer;
 
@@ -804,7 +909,9 @@ export class QuestionsService {
       dto.text !== undefined ||
       optionsChanged ||
       dto.answer !== undefined ||
-      dto.explanation !== undefined;
+      dto.explanation !== undefined ||
+      dto.figureUrl !== undefined ||
+      dto.figureSvg !== undefined;
 
     if (question.translationStatus === 'ai_draft' && contentEdited) {
       updates['translationStatus'] = 'verified';
@@ -1345,6 +1452,8 @@ export class QuestionsService {
       explanation: question.explanation,
       source: question.source,
       tags: [...question.tags],
+      figureUrl: question.figureUrl ?? null,
+      figureSvg: question.figureSvg ?? null,
       aiBatchId: question.aiBatchId?.toString() ?? null,
       createdBy: createdById,
       createdByName: createdById ? (userNames.get(createdById) ?? null) : null,
@@ -1536,6 +1645,11 @@ export class QuestionsService {
         : null,
       optionCount: options.length,
       hasAnswer: hasQuestionAnswer(question.answer, options),
+      hasFigure: Boolean(
+        question.figureUrl ||
+        question.figureSvg ||
+        options.some((opt) => Boolean(opt.figureUrl || opt.figureSvg)),
+      ),
       createdAt: (createdAt ?? new Date()).toISOString(),
       updatedAt: (updatedAt ?? createdAt ?? new Date()).toISOString(),
       deletedAt: question.deletedAt ? question.deletedAt.toISOString() : null,
@@ -1814,6 +1928,14 @@ export class QuestionsService {
         siblingUpdates['tags'] = [...updated.tags];
       }
 
+      if (dto.figureUrl !== undefined) {
+        siblingUpdates['figureUrl'] = updated.figureUrl ?? null;
+      }
+
+      if (dto.figureSvg !== undefined) {
+        siblingUpdates['figureSvg'] = updated.figureSvg ?? null;
+      }
+
       let postSyncOptions = optionsOf(sibling);
 
       if (
@@ -1853,7 +1975,41 @@ function optionsOf(question: QuestionDocument): QuestionOptionValue[] {
     key: option.key,
     text: option.text,
     isCorrect: option.isCorrect,
+    figureUrl: option.figureUrl ?? null,
+    figureSvg: option.figureSvg ?? null,
   }));
+}
+
+function resolveFigureExtension(
+  mime: string,
+  originalName: string,
+): 'png' | 'jpg' | 'webp' | 'svg' | null {
+  if (mime === 'image/png') return 'png';
+  if (mime === 'image/jpeg' || mime === 'image/jpg') return 'jpg';
+  if (mime === 'image/webp') return 'webp';
+  if (mime === 'image/svg+xml') return 'svg';
+
+  const ext = originalName.split('.').pop()?.toLowerCase() ?? '';
+  if (ext === 'png') return 'png';
+  if (ext === 'jpg' || ext === 'jpeg') return 'jpg';
+  if (ext === 'webp') return 'webp';
+  if (ext === 'svg') return 'svg';
+
+  return null;
+}
+
+function mimeForFigureExt(ext: string): string {
+  switch (ext) {
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'webp':
+      return 'image/webp';
+    case 'svg':
+      return 'image/svg+xml';
+    default:
+      return 'image/png';
+  }
 }
 
 function uniqueIds(ids: Types.ObjectId[]): Types.ObjectId[] {

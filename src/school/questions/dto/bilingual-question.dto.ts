@@ -105,6 +105,16 @@ export class TranslateQuestionDraftDto {
   @IsString()
   @MaxLength(5000)
   explanation?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  figureUrl?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(24000)
+  figureSvg?: string | null;
 }
 
 export class CreateBilingualQuestionDto {

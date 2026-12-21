@@ -21,6 +21,7 @@ export const AI_GENERATION_MODES = [
   'context',
   'variation',
   'textbook_rag',
+  'figure_vision',
 ] as const;
 
 export const AI_DRAFT_ITEM_STATUSES = [
@@ -52,6 +53,12 @@ export class AiDraftTranslation {
 
   @Prop({ type: String, default: '' })
   model: string;
+
+  @Prop({ type: String, default: null, trim: true })
+  figureUrl?: string | null;
+
+  @Prop({ type: String, default: null })
+  figureSvg?: string | null;
 }
 
 export const AiDraftTranslationSchema =
@@ -76,6 +83,12 @@ export class AiGeneratedDraftItem {
 
   @Prop({ type: [String], default: [] })
   tags: string[];
+
+  @Prop({ type: String, default: null, trim: true })
+  figureUrl?: string | null;
+
+  @Prop({ type: String, default: null })
+  figureSvg?: string | null;
 
   @Prop({ type: String, default: null })
   duplicateWarning: string | null;
@@ -184,6 +197,12 @@ export class AiGenerationBatch {
 
   @Prop({ type: String, default: '', trim: true })
   ragQuery: string;
+
+  @Prop({ type: Boolean, required: true, default: false })
+  includeDiagrams: boolean;
+
+  @Prop({ type: String, default: null, trim: true })
+  figureUrl?: string | null;
 
   @Prop({ type: [AiGeneratedDraftItemSchema], default: [] })
   items: AiGeneratedDraftItem[];

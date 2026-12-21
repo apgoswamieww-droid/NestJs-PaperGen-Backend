@@ -1,9 +1,13 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+export type LlmChatContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
 export interface LlmChatMessage {
   role: 'system' | 'user' | 'assistant';
-  content: string;
+  content: string | LlmChatContentPart[];
 }
 
 export interface LlmChatCompletionRequest {

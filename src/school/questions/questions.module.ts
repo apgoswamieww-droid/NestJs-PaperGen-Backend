@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from '../../auth/auth.module.js';
+import { StorageModule } from '../../storage/storage.module.js';
 import {
   BloomLevel,
   BloomLevelSchema,
@@ -20,7 +21,10 @@ import { Standard, StandardSchema } from '../../schemas/standard.schema.js';
 import { Subject, SubjectSchema } from '../../schemas/subject.schema.js';
 import { Topic, TopicSchema } from '../../schemas/topic.schema.js';
 import { User, UserSchema } from '../../schemas/user.schema.js';
-import { QuestionsController } from './questions.controller.js';
+import {
+  QuestionFiguresController,
+  QuestionsController,
+} from './questions.controller.js';
 import { QuestionsService } from './questions.service.js';
 import { CrossMediumMapperService } from './translation/cross-medium-mapper.service.js';
 import { FreeLlmRouterProvider } from './translation/free-llm-router.provider.js';
@@ -30,6 +34,7 @@ import { TRANSLATION_PROVIDER } from './translation/translation.types.js';
 @Module({
   imports: [
     AuthModule,
+    StorageModule,
     MongooseModule.forFeature([
       { name: Question.name, schema: QuestionSchema },
       { name: Chapter.name, schema: ChapterSchema },
@@ -43,7 +48,7 @@ import { TRANSLATION_PROVIDER } from './translation/translation.types.js';
       { name: User.name, schema: UserSchema },
     ]),
   ],
-  controllers: [QuestionsController],
+  controllers: [QuestionFiguresController, QuestionsController],
   providers: [
     QuestionsService,
     CrossMediumMapperService,

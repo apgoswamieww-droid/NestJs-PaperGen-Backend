@@ -16,6 +16,8 @@ export interface PaperOptionSnapshotView {
   key: string;
   text: string;
   isCorrect: boolean;
+  figureUrl?: string | null;
+  figureSvg?: string | null;
 }
 
 export interface PaperSecondaryQuestionView {
@@ -25,6 +27,8 @@ export interface PaperSecondaryQuestionView {
   options: PaperOptionSnapshotView[];
   answer: string;
   explanation: string;
+  figureUrl?: string | null;
+  figureSvg?: string | null;
 }
 
 export interface PaperOrAlternativeView {
@@ -36,6 +40,8 @@ export interface PaperOrAlternativeView {
   options: PaperOptionSnapshotView[];
   answer: string;
   explanation: string;
+  figureUrl?: string | null;
+  figureSvg?: string | null;
   secondary: PaperSecondaryQuestionView | null;
 }
 
@@ -63,6 +69,8 @@ export interface PaperQuestionItemView {
   options: PaperOptionSnapshotView[];
   answer: string;
   explanation: string;
+  figureUrl?: string | null;
+  figureSvg?: string | null;
   secondary: PaperSecondaryQuestionView | null;
   orAlternative: PaperOrAlternativeView | null;
   optionsLayout?: OptionLayout;

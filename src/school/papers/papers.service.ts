@@ -860,9 +860,17 @@ export class PapersService {
         _id: Types.ObjectId;
         language: QuestionLanguage;
         text: string;
-        options: Array<{ key: string; text: string; isCorrect: boolean }>;
+        options: Array<{
+          key: string;
+          text: string;
+          isCorrect: boolean;
+          figureUrl?: string | null;
+          figureSvg?: string | null;
+        }>;
         answer: string;
         explanation: string;
+        figureUrl?: string | null;
+        figureSvg?: string | null;
       }
     >();
 
@@ -925,6 +933,8 @@ export class PapersService {
         options: cloneOptionSnapshots(q.options),
         answer: q.answer,
         explanation: q.explanation,
+        figureUrl: q.figureUrl ?? null,
+        figureSvg: q.figureSvg ?? null,
         pairedQuestion: paired
           ? {
               id: paired._id,
@@ -933,6 +943,8 @@ export class PapersService {
               options: cloneOptionSnapshots(paired.options),
               answer: paired.answer,
               explanation: paired.explanation,
+              figureUrl: paired.figureUrl ?? null,
+              figureSvg: paired.figureSvg ?? null,
             }
           : null,
       });
@@ -1105,6 +1117,8 @@ export class PapersService {
           options: cloneOptionSnapshots(item.options),
           answer: item.answer,
           explanation: item.explanation,
+          figureUrl: item.figureUrl ?? null,
+          figureSvg: item.figureSvg ?? null,
           secondary: item.secondary
             ? {
                 questionId: item.secondary.questionId.toString(),
@@ -1113,6 +1127,8 @@ export class PapersService {
                 options: cloneOptionSnapshots(item.secondary.options),
                 answer: item.secondary.answer,
                 explanation: item.secondary.explanation,
+                figureUrl: item.secondary.figureUrl ?? null,
+                figureSvg: item.secondary.figureSvg ?? null,
               }
             : null,
           orAlternative: item.orAlternative
@@ -1126,6 +1142,8 @@ export class PapersService {
                 options: cloneOptionSnapshots(item.orAlternative.options),
                 answer: item.orAlternative.answer,
                 explanation: item.orAlternative.explanation,
+                figureUrl: item.orAlternative.figureUrl ?? null,
+                figureSvg: item.orAlternative.figureSvg ?? null,
                 secondary: item.orAlternative.secondary
                   ? {
                       questionId:
@@ -1137,6 +1155,8 @@ export class PapersService {
                       ),
                       answer: item.orAlternative.secondary.answer,
                       explanation: item.orAlternative.secondary.explanation,
+                      figureUrl: item.orAlternative.secondary.figureUrl ?? null,
+                      figureSvg: item.orAlternative.secondary.figureSvg ?? null,
                     }
                   : null,
               }
@@ -1180,11 +1200,25 @@ function escapeRegex(value: string): string {
 }
 
 function cloneOptionSnapshots(
-  options: ReadonlyArray<{ key: string; text: string; isCorrect: boolean }>,
-): Array<{ key: string; text: string; isCorrect: boolean }> {
+  options: ReadonlyArray<{
+    key: string;
+    text: string;
+    isCorrect: boolean;
+    figureUrl?: string | null;
+    figureSvg?: string | null;
+  }>,
+): Array<{
+  key: string;
+  text: string;
+  isCorrect: boolean;
+  figureUrl?: string | null;
+  figureSvg?: string | null;
+}> {
   return options.map((o) => ({
     key: o.key,
     text: o.text,
     isCorrect: o.isCorrect,
+    figureUrl: o.figureUrl ?? null,
+    figureSvg: o.figureSvg ?? null,
   }));
 }

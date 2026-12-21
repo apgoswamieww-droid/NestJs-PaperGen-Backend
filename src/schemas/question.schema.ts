@@ -29,11 +29,17 @@ export class QuestionOption {
   @Prop({ required: true, trim: true })
   key: string;
 
-  @Prop({ required: true, trim: true })
+  @Prop({ type: String, default: '', trim: true })
   text: string;
 
   @Prop({ type: Boolean, required: true, default: false })
   isCorrect: boolean;
+
+  @Prop({ type: String, default: null, trim: true })
+  figureUrl?: string | null;
+
+  @Prop({ type: String, default: null })
+  figureSvg?: string | null;
 }
 
 export const QuestionOptionSchema =
@@ -91,6 +97,12 @@ export class Question {
 
   @Prop({ type: [String], default: [] })
   tags: string[];
+
+  @Prop({ type: String, default: null, trim: true })
+  figureUrl?: string | null;
+
+  @Prop({ type: String, default: null })
+  figureSvg?: string | null;
 
   @Prop({
     type: String,

@@ -1,6 +1,10 @@
 import { ServiceUnavailableException } from '@nestjs/common';
-import type { LlmChatMessage } from '../../shared/llm-router.service.js';
+import type {
+  LlmChatContentPart,
+  LlmChatMessage,
+} from '../../shared/llm-router.service.js';
 import { extractJsonSlice } from '../../shared/llm-router.service.js';
+import { sanitizeFigureSvg } from '../../questions/figure-svg.sanitizer.js';
 import type { QuestionOptionRecord } from '../../questions/questions.types.js';
 import type {
   GeneratedQuestionDraftContent,
@@ -62,8 +66,18 @@ export function buildGenerationMessages(
     formatRuleFor(input.format, input.language),
     '5. Provide a clear, concise solution/justification in "explanation" for teachers and answer keys.',
     '6. Provide 1 to 4 concise topical keywords in "tags" (lowercase strings).',
-    '7. Respond with ONLY valid JSON matching exactly:',
-    '   {"questions": [{"text": string, "options": [{"key": "A", "text": string, "isCorrect": boolean}], "answer": string, "explanation": string, "tags": string[], "sourcePage": number | null}]}',
+    ...(input.includeDiagrams && input.mode !== 'figure_vision'
+      ? [
+          '7. DIAGRAM REQUIREMENT: Every question SHOULD include a clean, labeled academic vector diagram in "figureSvg" (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220">...</svg> with crisp #0f172a strokes, clear numeric/letter labels, no <script> tags). Use "figureSvg" on individual options too when options themselves are visual diagrams. Set "figureSvg" to null only if a diagram cannot help.',
+        ]
+      : []),
+    ...(input.mode === 'figure_vision'
+      ? [
+          '7. FIGURE-BASED GENERATION: Examine the provided textbook/curriculum diagram carefully. Every question MUST directly refer to and depend on the visible figure, labels, measurements, or structure shown in the diagram. Do NOT include "figureSvg" (keep null), because the uploaded figure will be attached automatically.',
+        ]
+      : []),
+    '8. Respond with ONLY valid JSON matching exactly:',
+    '   {"questions": [{"text": string, "options": [{"key": "A", "text": string, "isCorrect": boolean, "figureSvg": string | null}], "answer": string, "explanation": string, "tags": string[], "figureSvg": string | null, "sourcePage": number | null}]}',
     '   Do NOT wrap output in commentary outside the JSON.',
   ];
 
@@ -108,9 +122,33 @@ export function buildGenerationMessages(
       input.avoidStems.slice(0, 20);
   }
 
+  if (input.mode === 'figure_vision' && input.figureSvgContext) {
+    userPayload['attachedFigureSvg'] = input.figureSvgContext;
+  }
+
+  const userJson = JSON.stringify(userPayload);
+
+  if (input.mode === 'figure_vision' && input.figureImageDataUri) {
+    const contentParts: LlmChatContentPart[] = [
+      {
+        type: 'text',
+        text: `${userJson}\n\nInspect the attached diagram image and generate ${input.count} question(s) directly grounded in this figure.`,
+      },
+      {
+        type: 'image_url',
+        image_url: { url: input.figureImageDataUri },
+      },
+    ];
+
+    return [
+      { role: 'system', content: systemLines.join('\n') },
+      { role: 'user', content: contentParts },
+    ];
+  }
+
   return [
     { role: 'system', content: systemLines.join('\n') },
-    { role: 'user', content: JSON.stringify(userPayload) },
+    { role: 'user', content: userJson },
   ];
 }
 
@@ -218,6 +256,9 @@ export function parseAndNormalizeGeneratedQuestions(
       typeof rawPage === 'number' && Number.isFinite(rawPage) && rawPage >= 1
         ? Math.trunc(rawPage)
         : null;
+    const figureSvg = sanitizeFigureSvg(
+      typeof record['figureSvg'] === 'string' ? record['figureSvg'] : null,
+    );
 
     normalized.push({
       text,
@@ -225,6 +266,7 @@ export function parseAndNormalizeGeneratedQuestions(
       answer,
       explanation,
       tags: tags.length > 0 ? tags : ['ai-generated'],
+      figureSvg,
       sourcePage,
     });
   }
@@ -264,8 +306,11 @@ function normalizeDraftOptions(
 
     const obj = item as Record<string, unknown>;
     const optText = stringOf(obj['text']).slice(0, 1000);
+    const optSvg = sanitizeFigureSvg(
+      typeof obj['figureSvg'] === 'string' ? obj['figureSvg'] : null,
+    );
 
-    if (optText === '') {
+    if (optText === '' && !optSvg) {
       continue;
     }
 
@@ -273,6 +318,7 @@ function normalizeDraftOptions(
       key: String.fromCharCode(65 + parsed.length),
       text: optText,
       isCorrect: obj['isCorrect'] === true,
+      ...(optSvg ? { figureSvg: optSvg } : {}),
     });
   }
 
@@ -313,6 +359,7 @@ function normalizeDraftOptions(
     key: String.fromCharCode(65 + index),
     text: opt.text,
     isCorrect: index === correctIndex,
+    ...(opt.figureSvg ? { figureSvg: opt.figureSvg } : {}),
   }));
 }
 

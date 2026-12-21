@@ -103,4 +103,20 @@ export class UpdateQuestionDto {
   @ValidateIf((dto: UpdateQuestionDto) => dto.status !== undefined)
   @IsIn(QUESTION_STATUSES)
   status?: QuestionStatus;
+
+  @ValidateIf(
+    (dto: UpdateQuestionDto) =>
+      dto.figureUrl !== undefined && dto.figureUrl !== null,
+  )
+  @IsString()
+  @MaxLength(500)
+  figureUrl?: string | null;
+
+  @ValidateIf(
+    (dto: UpdateQuestionDto) =>
+      dto.figureSvg !== undefined && dto.figureSvg !== null,
+  )
+  @IsString()
+  @MaxLength(24000)
+  figureSvg?: string | null;
 }

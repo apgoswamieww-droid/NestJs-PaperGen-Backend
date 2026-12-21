@@ -100,4 +100,80 @@ describe('question-prompt.builder', () => {
       ),
     ).toBeNull();
   });
+
+  it('includes SVG instructions when includeDiagrams is enabled and sanitizes returned SVG', () => {
+    const messages = buildGenerationMessages({
+      mode: 'syllabus',
+      language: 'en',
+      mediumName: 'English',
+      standardName: 'Std 10',
+      subjectName: 'Mathematics',
+      chapterName: 'Triangles',
+      topicName: null,
+      questionTypeName: 'MCQ',
+      format: 'mcq',
+      difficultyName: 'Medium',
+      bloomName: null,
+      count: 1,
+      customPrompt: '',
+      contextText: '',
+      sourceQuestion: null,
+      avoidStems: [],
+      includeDiagrams: true,
+    });
+
+    expect(messages[0]?.content).toContain('DIAGRAM REQUIREMENT');
+
+    const raw = JSON.stringify({
+      questions: [
+        {
+          text: 'Find angle C in the given triangle.',
+          figureSvg:
+            '<svg viewBox="0 0 200 120" onload="alert(1)"><script>bad()</script><polygon points="20,100 180,100 100,20" fill="none" stroke="#0f172a"/></svg>',
+          options: [
+            { key: 'A', text: '60°', isCorrect: true },
+            { key: 'B', text: '45°', isCorrect: false },
+          ],
+          answer: '60°',
+          explanation: 'Equilateral triangle.',
+          tags: ['geometry'],
+        },
+      ],
+    });
+
+    const parsed = parseAndNormalizeGeneratedQuestions(raw, 'mcq', 1, 'en');
+    expect(parsed[0]?.figureSvg).toContain(
+      '<polygon points="20,100 180,100 100,20"',
+    );
+    expect(parsed[0]?.figureSvg).not.toContain('<script');
+    expect(parsed[0]?.figureSvg).not.toContain('onload');
+  });
+
+  it('builds multimodal image_url payload in figure_vision mode', () => {
+    const messages = buildGenerationMessages({
+      mode: 'figure_vision',
+      language: 'en',
+      mediumName: 'English',
+      standardName: 'Std 10',
+      subjectName: 'Science',
+      chapterName: 'Life Processes',
+      topicName: null,
+      questionTypeName: 'MCQ',
+      format: 'mcq',
+      difficultyName: 'Medium',
+      bloomName: null,
+      count: 2,
+      customPrompt: '',
+      contextText: '',
+      sourceQuestion: null,
+      avoidStems: [],
+      figureUrl: '/api/questions/figures/507f1f77bcf86cd799439011/abc.png',
+      figureImageDataUri: 'data:image/png;base64,iVBORw0KGgo=',
+    });
+
+    expect(messages[0]?.content).toContain('FIGURE-BASED GENERATION');
+    expect(Array.isArray(messages[1]?.content)).toBe(true);
+    const parts = messages[1]!.content as Array<{ type: string }>;
+    expect(parts.map((p) => p.type)).toEqual(['text', 'image_url']);
+  });
 });

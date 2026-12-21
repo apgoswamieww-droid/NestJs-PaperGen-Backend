@@ -124,6 +124,34 @@ export class StorageAdapterService {
     }
   }
 
+  async readByRelativeKey(
+    tenantId: Types.ObjectId | null,
+    relativeKey: string,
+  ): Promise<StorageReadResult> {
+    const cleanKey = sanitizeStorageKey(relativeKey);
+    const s3 = await this.resolveS3ForTenant(tenantId);
+
+    if (s3) {
+      return this.readObject(
+        {
+          driver: 's3',
+          bucket: s3.bucket,
+          key: joinPrefix(s3.prefix, cleanKey),
+        },
+        tenantId,
+      );
+    }
+
+    return this.readObject(
+      {
+        driver: 'local',
+        bucket: '',
+        key: cleanKey,
+      },
+      tenantId,
+    );
+  }
+
   async getSignedDownloadUrl(
     stored: StoredFileDescriptor,
     tenantId: Types.ObjectId | null,

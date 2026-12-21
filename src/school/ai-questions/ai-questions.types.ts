@@ -19,6 +19,8 @@ export interface GeneratedQuestionDraftContent {
   answer: string;
   explanation: string;
   tags: string[];
+  figureUrl?: string | null;
+  figureSvg?: string | null;
   sourcePage?: number | null;
 }
 
@@ -51,6 +53,10 @@ export interface QuestionGeneratorRequest {
   } | null;
   ragExcerpts?: RagExcerptPromptItem[];
   avoidStems: string[];
+  includeDiagrams?: boolean;
+  figureUrl?: string | null;
+  figureImageDataUri?: string | null;
+  figureSvgContext?: string | null;
 }
 
 export interface QuestionGeneratorResult {
@@ -77,6 +83,8 @@ export interface AiDraftTranslationView {
   explanation: string;
   provider: string;
   model: string;
+  figureUrl?: string | null;
+  figureSvg?: string | null;
 }
 
 export interface AiGeneratedDraftItemView {
@@ -86,6 +94,8 @@ export interface AiGeneratedDraftItemView {
   answer: string;
   explanation: string;
   tags: string[];
+  figureUrl: string | null;
+  figureSvg: string | null;
   duplicateWarning: string | null;
   sourcePage: number | null;
   sourceExcerpt: string;
@@ -137,6 +147,8 @@ export interface AiGenerationBatchRecord extends AiGenerationBatchSummary {
   ragPageStart: number | null;
   ragPageEnd: number | null;
   ragQuery: string;
+  includeDiagrams: boolean;
+  figureUrl: string | null;
   items: AiGeneratedDraftItemView[];
 }
 

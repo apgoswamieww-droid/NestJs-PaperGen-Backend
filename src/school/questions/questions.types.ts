@@ -9,6 +9,8 @@ export interface QuestionOptionRecord {
   key: string;
   text: string;
   isCorrect: boolean;
+  figureUrl?: string | null;
+  figureSvg?: string | null;
 }
 
 export interface LinkedTranslationSummary {
@@ -49,6 +51,7 @@ export interface QuestionListItem {
   bloomLevelName: string | null;
   optionCount: number;
   hasAnswer: boolean;
+  hasFigure: boolean;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -60,6 +63,8 @@ export interface QuestionRecord extends QuestionListItem {
   explanation: string;
   source: string;
   tags: string[];
+  figureUrl: string | null;
+  figureSvg: string | null;
   aiBatchId: string | null;
   createdBy: string | null;
   createdByName: string | null;

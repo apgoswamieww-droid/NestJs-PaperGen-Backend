@@ -138,6 +138,16 @@ export class GenerateAiQuestionsDto {
   @IsBoolean()
   includeBilingual?: boolean;
 
+  @IsOptional()
+  @IsBoolean()
+  includeDiagrams?: boolean;
+
+  @Transform(blankToUndefined)
+  @ValidateIf((dto: GenerateAiQuestionsDto) => dto.mode === 'figure_vision')
+  @IsString()
+  @MaxLength(500)
+  figureUrl?: string | null;
+
   @Transform(blankToUndefined)
   @ValidateIf(
     (dto: GenerateAiQuestionsDto) =>
@@ -165,6 +175,10 @@ export class RegenerateAiItemDto {
   @IsOptional()
   @IsBoolean()
   includeBilingual?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  includeDiagrams?: boolean;
 }
 
 export class DraftTranslationPayloadDto {
@@ -192,6 +206,16 @@ export class DraftTranslationPayloadDto {
   @IsString()
   @MaxLength(5000)
   explanation?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  figureUrl?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(24000)
+  figureSvg?: string | null;
 }
 
 export class SaveAiBatchItemDto {
@@ -232,6 +256,16 @@ export class SaveAiBatchItemDto {
   @IsString({ each: true })
   @MaxLength(40, { each: true })
   tags?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  figureUrl?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(24000)
+  figureSvg?: string | null;
 
   @IsOptional()
   @ValidateNested()

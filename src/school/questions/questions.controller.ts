@@ -9,8 +9,13 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import type { AuthIdentity } from '../../auth/auth.types.js';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../auth/decorators/permissions.decorator.js';
@@ -66,6 +71,23 @@ export class QuestionsController {
     @Param('id') id: string,
   ): Promise<QuestionRecord> {
     return this.questionsService.get(auth, id);
+  }
+
+  @Post('figures/upload')
+  @RequirePermissions('questions.manage')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  uploadFigure(
+    @CurrentUser() auth: AuthIdentity,
+    @UploadedFile()
+    file:
+      { originalname?: string; mimetype?: string; buffer?: Buffer } | undefined,
+  ): Promise<{ figureUrl: string }> {
+    return this.questionsService.uploadFigure(auth, file);
   }
 
   @Post('translate-draft')
@@ -145,5 +167,29 @@ export class QuestionsController {
     @Param('id') id: string,
   ): Promise<QuestionRecord> {
     return this.questionsService.restore(auth, id);
+  }
+}
+
+@Controller('questions/figures')
+export class QuestionFiguresController {
+  constructor(private readonly questionsService: QuestionsService) {}
+
+  @Get(':tenantId/:fileName')
+  async streamFigure(
+    @Param('tenantId') tenantId: string,
+    @Param('fileName') fileName: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const file = await this.questionsService.readFigure(tenantId, fileName);
+
+    res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    if (file.isSvg) {
+      res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+    }
+
+    res.send(file.buffer);
   }
 }

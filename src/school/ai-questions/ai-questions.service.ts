@@ -28,7 +28,11 @@ import { Standard } from '../../schemas/standard.schema.js';
 import { Subject } from '../../schemas/subject.schema.js';
 import { Topic } from '../../schemas/topic.schema.js';
 import { inferLanguageFromMedium } from '../shared/bilingual.utils.js';
-import { normalizeQuestionOptions } from '../questions/question-options.js';
+import {
+  normalizeFigureUrl,
+  normalizeQuestionOptions,
+} from '../questions/question-options.js';
+import { sanitizeFigureSvg } from '../questions/figure-svg.sanitizer.js';
 import { QuestionsService } from '../questions/questions.service.js';
 import type {
   QuestionOptionRecord,
@@ -124,6 +128,11 @@ export class AiQuestionsService {
     );
     const ragChunks = await this.loadRagChunks(tenantId, dto, context);
     const ragExcerpts = toRagExcerpts(ragChunks);
+    const figureContext = await this.loadFigureVisionContext(
+      tenantId,
+      dto.mode,
+      dto.figureUrl ?? null,
+    );
     const existingStems = await this.loadExistingStems(
       tenantId,
       context.chapterId,
@@ -149,6 +158,10 @@ export class AiQuestionsService {
       sourceQuestion,
       ragExcerpts,
       avoidStems: existingStems,
+      includeDiagrams: Boolean(dto.includeDiagrams),
+      figureUrl: figureContext.figureUrl,
+      figureImageDataUri: figureContext.imageDataUri,
+      figureSvgContext: figureContext.svgText,
     });
 
     const targetLanguage: QuestionLanguage =
@@ -159,6 +172,8 @@ export class AiQuestionsService {
 
     for (const draft of generated.questions) {
       let translated: AiDraftTranslationView | null = null;
+      const itemFigureUrl = figureContext.figureUrl;
+      const itemFigureSvg = sanitizeFigureSvg(draft.figureSvg);
 
       if (shouldTranslate) {
         const translation = await this.translationService.translateQuestion({
@@ -172,11 +187,17 @@ export class AiQuestionsService {
 
         translated = {
           text: translation.text,
-          options: translation.options,
+          options: translation.options.map((opt, idx) => ({
+            ...opt,
+            figureUrl: draft.options[idx]?.figureUrl ?? null,
+            figureSvg: draft.options[idx]?.figureSvg ?? null,
+          })),
           answer: translation.answer,
           explanation: translation.explanation,
           provider: translation.provider,
           model: translation.model,
+          figureUrl: itemFigureUrl,
+          figureSvg: itemFigureSvg,
         };
       }
 
@@ -189,6 +210,8 @@ export class AiQuestionsService {
         answer: draft.answer,
         explanation: draft.explanation,
         tags: draft.tags,
+        figureUrl: itemFigureUrl,
+        figureSvg: itemFigureSvg,
         duplicateWarning: findDuplicateWarning(draft.text, existingStems),
         sourcePage: citation.sourcePage,
         sourceExcerpt: citation.sourceExcerpt,
@@ -230,6 +253,8 @@ export class AiQuestionsService {
       ragPageStart: dto.ragPageStart ?? null,
       ragPageEnd: dto.ragPageEnd ?? null,
       ragQuery: dto.ragQuery?.trim() ?? '',
+      includeDiagrams: Boolean(dto.includeDiagrams),
+      figureUrl: figureContext.figureUrl,
       items: draftItems,
       provider: generated.provider,
       model: generated.model,
@@ -304,6 +329,14 @@ export class AiQuestionsService {
       context,
     );
 
+    const figureContext = await this.loadFigureVisionContext(
+      tenantId,
+      batch.mode,
+      batch.figureUrl ?? null,
+    );
+    const includeDiagrams =
+      dto.includeDiagrams ?? batch.includeDiagrams ?? false;
+
     const generated = await this.generatorProvider.generateQuestions({
       mode: batch.mode,
       language: batch.language,
@@ -322,10 +355,16 @@ export class AiQuestionsService {
       sourceQuestion,
       ragExcerpts: toRagExcerpts(ragChunks),
       avoidStems: [...batchStems, ...existingStems].slice(0, 25),
+      includeDiagrams,
+      figureUrl: figureContext.figureUrl,
+      figureImageDataUri: figureContext.imageDataUri,
+      figureSvgContext: figureContext.svgText,
     });
 
     const replacement = generated.questions[0];
     const shouldTranslate = dto.includeBilingual ?? batch.includeBilingual;
+    const itemFigureUrl = figureContext.figureUrl;
+    const itemFigureSvg = sanitizeFigureSvg(replacement.figureSvg);
     let translated: AiDraftTranslationView | null = null;
 
     if (shouldTranslate) {
@@ -340,11 +379,17 @@ export class AiQuestionsService {
 
       translated = {
         text: translation.text,
-        options: translation.options,
+        options: translation.options.map((opt, idx) => ({
+          ...opt,
+          figureUrl: replacement.options[idx]?.figureUrl ?? null,
+          figureSvg: replacement.options[idx]?.figureSvg ?? null,
+        })),
         answer: translation.answer,
         explanation: translation.explanation,
         provider: translation.provider,
         model: translation.model,
+        figureUrl: itemFigureUrl,
+        figureSvg: itemFigureSvg,
       };
     }
 
@@ -357,6 +402,8 @@ export class AiQuestionsService {
       answer: replacement.answer,
       explanation: replacement.explanation,
       tags: replacement.tags,
+      figureUrl: itemFigureUrl,
+      figureSvg: itemFigureSvg,
       duplicateWarning: findDuplicateWarning(replacement.text, existingStems),
       sourcePage: citation.sourcePage,
       sourceExcerpt: citation.sourceExcerpt,
@@ -469,6 +516,15 @@ export class AiQuestionsService {
       }
 
       const primaryTags = payload.tags ?? existing.tags;
+      const itemFigureUrl =
+        payload.figureUrl !== undefined
+          ? normalizeFigureUrl(payload.figureUrl)
+          : (existing.figureUrl ?? null);
+      const itemFigureSvg =
+        payload.figureSvg !== undefined
+          ? sanitizeFigureSvg(payload.figureSvg)
+          : (existing.figureSvg ?? null);
+
       const primaryPayload = {
         text: payload.text.trim(),
         chapterId: batch.chapterId.toString(),
@@ -481,6 +537,8 @@ export class AiQuestionsService {
         explanation: payload.explanation?.trim() ?? '',
         source: sourceLabel,
         tags: primaryTags,
+        figureUrl: itemFigureUrl,
+        figureSvg: itemFigureSvg,
         status: defaultStatus,
       };
 
@@ -511,6 +569,8 @@ export class AiQuestionsService {
               explanation: secondaryDraft.explanation?.trim() ?? '',
               source: sourceLabel,
               tags: primaryTags,
+              figureUrl: itemFigureUrl,
+              figureSvg: itemFigureSvg,
               status: defaultStatus,
             },
             secondaryTranslationStatus: 'ai_draft',
@@ -529,6 +589,8 @@ export class AiQuestionsService {
           answer: primaryPayload.answer,
           explanation: primaryPayload.explanation,
           tags: primaryTags,
+          figureUrl: itemFigureUrl,
+          figureSvg: itemFigureSvg,
           duplicateWarning: existing.duplicateWarning,
           sourcePage: existing.sourcePage ?? null,
           sourceExcerpt: existing.sourceExcerpt ?? '',
@@ -539,6 +601,8 @@ export class AiQuestionsService {
             explanation: secondaryDraft.explanation?.trim() ?? '',
             provider: existing.translated?.provider ?? batch.provider,
             model: existing.translated?.model ?? batch.model,
+            figureUrl: itemFigureUrl,
+            figureSvg: itemFigureSvg,
           },
           status: 'saved',
           savedQuestionId: new Types.ObjectId(result.primary.id),
@@ -562,6 +626,8 @@ export class AiQuestionsService {
           answer: primaryPayload.answer,
           explanation: primaryPayload.explanation,
           tags: primaryTags,
+          figureUrl: itemFigureUrl,
+          figureSvg: itemFigureSvg,
           duplicateWarning: existing.duplicateWarning,
           sourcePage: existing.sourcePage ?? null,
           sourceExcerpt: existing.sourceExcerpt ?? '',
@@ -1029,6 +1095,8 @@ export class AiQuestionsService {
       ragPageStart: batch.ragPageStart ?? null,
       ragPageEnd: batch.ragPageEnd ?? null,
       ragQuery: batch.ragQuery ?? '',
+      includeDiagrams: Boolean(batch.includeDiagrams),
+      figureUrl: batch.figureUrl ?? null,
       items: batch.items.map(toDraftItemView),
     };
   }
@@ -1083,6 +1151,49 @@ export class AiQuestionsService {
     return chunks;
   }
 
+  private async loadFigureVisionContext(
+    tenantId: Types.ObjectId,
+    mode: string,
+    rawFigureUrl: string | null,
+  ): Promise<{
+    figureUrl: string | null;
+    imageDataUri: string | null;
+    svgText: string | null;
+  }> {
+    if (mode !== 'figure_vision') {
+      return { figureUrl: null, imageDataUri: null, svgText: null };
+    }
+
+    const cleanUrl = normalizeFigureUrl(rawFigureUrl);
+    const tenantStr = tenantId.toString();
+    const expectedPrefix = `/api/questions/figures/${tenantStr}/`;
+
+    if (!cleanUrl || !cleanUrl.startsWith(expectedPrefix)) {
+      throw new BadRequestException(
+        'Please upload or crop a figure diagram before generating in figure_vision mode.',
+      );
+    }
+
+    const fileName = cleanUrl.slice(expectedPrefix.length);
+    const file = await this.questionsService.readFigure(tenantStr, fileName);
+
+    if (file.isSvg) {
+      return {
+        figureUrl: cleanUrl,
+        imageDataUri: null,
+        svgText: file.buffer.toString('utf8'),
+      };
+    }
+
+    const base64 = file.buffer.toString('base64');
+
+    return {
+      figureUrl: cleanUrl,
+      imageDataUri: `data:${file.contentType};base64,${base64}`,
+      svgText: null,
+    };
+  }
+
   private tenantScope(auth: AuthIdentity): Types.ObjectId {
     if (!auth.tenantId || !Types.ObjectId.isValid(auth.tenantId)) {
       throw new UnauthorizedException('School access token is required.');
@@ -1104,10 +1215,14 @@ function toDraftItemView(item: AiGeneratedDraftItem): AiGeneratedDraftItemView {
       key: opt.key,
       text: opt.text,
       isCorrect: opt.isCorrect,
+      figureUrl: opt.figureUrl ?? null,
+      figureSvg: opt.figureSvg ?? null,
     })),
     answer: item.answer,
     explanation: item.explanation,
     tags: [...(item.tags ?? [])],
+    figureUrl: item.figureUrl ?? null,
+    figureSvg: item.figureSvg ?? null,
     duplicateWarning: item.duplicateWarning ?? null,
     sourcePage: item.sourcePage ?? null,
     sourceExcerpt: item.sourceExcerpt ?? '',
@@ -1118,11 +1233,15 @@ function toDraftItemView(item: AiGeneratedDraftItem): AiGeneratedDraftItemView {
             key: opt.key,
             text: opt.text,
             isCorrect: opt.isCorrect,
+            figureUrl: opt.figureUrl ?? null,
+            figureSvg: opt.figureSvg ?? null,
           })),
           answer: item.translated.answer,
           explanation: item.translated.explanation,
           provider: item.translated.provider ?? '',
           model: item.translated.model ?? '',
+          figureUrl: item.translated.figureUrl ?? null,
+          figureSvg: item.translated.figureSvg ?? null,
         }
       : null,
     status: item.status,
